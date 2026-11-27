@@ -241,9 +241,9 @@
       columns: [
         { key: 'code', label: 'Kode', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
         { key: 'name', label: 'Nama Mesin', primary: true, render: (r) => `<span class="cell-title">${esc(r.name)}</span><span class="cell-sub">${esc(r.category || '-')} · ${esc(r.location || '-')}</span>` },
-        { key: 'line', label: 'Line', render: (r) => esc(r.line || '-') },
-        { key: 'jalur', label: 'Jalur', render: (r) => esc(r.jalur || '-') },
-        { key: 'status', label: 'Status', render: (r) => badge(r.status) },
+        { key: 'line', label: 'Line', filter: true, render: (r) => esc(r.line || '-') },
+        { key: 'jalur', label: 'Jalur', filter: true, render: (r) => esc(r.jalur || '-') },
+        { key: 'status', label: 'Status', filter: true, render: (r) => badge(r.status) },
         { key: 'capacity', label: 'Kapasitas', right: true, value: (r) => Number(r.capacity) || 0, render: (r) => `${esc(r.capacity ?? '-')} <span class="muted tiny">${esc(r.capacityUnit || '')}</span>` },
         { key: 'nextService', label: 'Service Next', value: (r) => r.nextService || '', render: (r) => serviceCell(r.nextService) }
       ],
@@ -1604,9 +1604,23 @@
     const head = s.columns.map((c) => {
       const active = sort.key === c.key;
       const arrow = active ? (sort.dir === 'asc' ? ' ↑' : ' ↓') : '';
+      let filterHtml = '';
+      if (c.filter) {
+        const def = (s.filters || []).find((f) => f.key === c.key)
+          || (s.fields || []).find((f) => f.key === c.key && (f.options || f.optionsFrom));
+        if (def) {
+          const current = (state.filters[module] || {})[c.key] || '';
+          const options = filterOptions(def, module);
+          filterHtml = `<select class="th-filter" data-filter="${esc(c.key)}"
+            aria-label="Filter ${esc(c.label)}" title="Filter ${esc(c.label)}">
+            <option value="">Semua</option>
+            ${options.map((o) => `<option value="${esc(o.value)}" ${String(current) === String(o.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+          </select>`;
+        }
+      }
       return `<th class="sortable ${c.right ? 'right' : ''} ${c.center ? 'center' : ''}"
         data-action="sort" data-module="${module}" data-key="${c.key}"
-        title="Urutkan berdasarkan ${esc(c.label)}">${esc(c.label)}${arrow}</th>`;
+        title="Urutkan berdasarkan ${esc(c.label)}">${esc(c.label)}${arrow}${filterHtml}</th>`;
     }).join('') + '<th class="right">Aksi</th>';
 
     const body = pageRows.map((r) => `
@@ -1872,6 +1886,8 @@
 
   function bindEvents() {
     document.addEventListener('click', (e) => {
+      // Klik pada select di header tabel adalah filter, bukan sort kolom.
+      if (e.target.closest('select, input, textarea')) return;
       const actionEl = e.target.closest('[data-action]');
       if (actionEl) {
         const { action, module, id, key, page } = actionEl.dataset;
@@ -1928,8 +1944,14 @@
 
     document.addEventListener('change', (e) => {
       if (e.target.matches('[data-filter]')) {
+        const key = e.target.dataset.filter;
+        const value = e.target.value;
         state.filters[state.module] = state.filters[state.module] || {};
-        state.filters[state.module][e.target.dataset.filter] = e.target.value;
+        state.filters[state.module][key] = value;
+        // Toolbar dan header bisa punya select untuk filter yang sama.
+        els('[data-filter]').forEach((node) => {
+          if (node !== e.target && node.dataset.filter === key) node.value = value;
+        });
         state.page = 1;
         renderTableArea();
       }
