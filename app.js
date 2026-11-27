@@ -748,7 +748,9 @@
     const gridNode = nsKids(tbl, 'tblGrid')[0];
     const widths = nsKids(gridNode, 'gridCol').map((c) => dxaToPx(nsAttr(c, 'w')));
     const total = widths.reduce((a, b) => a + b, 0);
-    const colgroup = widths.length ? `<colgroup>${widths.map((w) => `<col style="width:${w}px">`).join('')}</colgroup>` : '';
+    const colgroup = widths.length
+      ? `<colgroup>${widths.map((w) => `<col style="width:${(w / total * 100).toFixed(3)}%">`).join('')}</colgroup>`
+      : '';
     const rows = nsKids(tbl, 'tr').map((tr) => {
       const cells = nsKids(tr, 'tc').map((tc) => {
         const tcPr = nsKids(tc, 'tcPr')[0];
@@ -762,7 +764,7 @@
 
     const tblPr = nsKids(tbl, 'tblPr')[0];
     const floatPr = tblPr ? nsKids(tblPr, 'tblpPr')[0] : null;
-    let style = total ? `width:${total}px;` : '';
+    let style = total ? `width:${total}px;max-width:100%;` : '';
     if (floatPr) {
       const x = nsAttr(floatPr, 'tblpX');
       const y = nsAttr(floatPr, 'tblpY');

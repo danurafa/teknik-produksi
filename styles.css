@@ -468,17 +468,18 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; mi
   background: var(--surface-2); color: var(--muted);
   font-size: 10px; text-transform: uppercase; letter-spacing: .05em; text-align: left;
 }
-.comp-table td:first-child { width: 96px; font-weight: 650; color: var(--text-soft); background: var(--surface-2); }
+.comp-table th:first-child, .comp-table td:first-child { width: 15.4%; font-weight: 650; color: var(--text-soft); background: var(--surface-2); }
 .comp-table input {
   width: 100%; min-width: 0; min-height: 29px; padding: 4px 7px;
   border: 1px solid var(--line); border-radius: 6px;
   background: var(--surface); color: var(--text); font-size: 11.5px;
 }
 .comp-table input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent-soft); }
-.comp-table .col-material { width: 26%; }
-.comp-table .col-warna { width: 18%; }
-.comp-table .col-benang { width: 20%; }
-.comp-table .col-persen { width: 12%; }
+/* Rasio 5 kolom input dinormalisasi dari template Word (kolom Speck ada di field tersendiri) */
+.comp-table .col-material { width: 40.7%; }
+.comp-table .col-warna { width: 20.6%; }
+.comp-table .col-benang { width: 13.2%; }
+.comp-table .col-persen { width: 10.1%; }
 .spec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; }
 .spec-grid .field label { font-size: 11px; }
 .spec-grid .field input { min-height: 32px; padding: 5px 8px; font-size: 11.5px; }
@@ -489,13 +490,13 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; mi
   width: 794px; min-height: 1122px;
   padding: 0; border: 1px solid #d5d5d5; border-radius: 2px;
   background: #fff; color: #111;
-  font-family: "Times New Roman", Times, serif; font-size: 11px; line-height: 1.25;
+  font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.15;
 }
 .komposisi-doc .word-flow { position: relative; margin: 16px 76px 17px 49px; }
 .komposisi-doc .word-p { margin: 0; white-space: pre-wrap; }
 .komposisi-doc .word-tbl { border-collapse: collapse; table-layout: fixed; margin: 0 0 6px; }
 .komposisi-doc .word-tbl td {
-  border: 1px solid #333; padding: 2px 4px;
+  border: 1px solid #333; padding: 1px 3px;
   vertical-align: top; white-space: pre-wrap;
 }
 .komposisi-doc .word-float { margin: 0; }
@@ -533,7 +534,7 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; mi
   .field.span-2 { grid-column: auto; }
   .spec-grid { grid-template-columns: 1fr; }
   .comp-table { font-size: 10.5px; }
-  .comp-table td:first-child { width: 74px; }
+  .comp-table th:first-child, .comp-table td:first-child { width: 15.4%; }
   .modal-body { overflow: auto; }
   .komposisi-doc.word-doc { margin: 0 auto; }
   .welcome-strip { padding: 15px; }
@@ -557,7 +558,7 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; mi
   body { background: #fff; }
   body > *:not(#print-area) { display: none !important; }
   #print-area { display: block !important; position: static !important; margin: 0 !important; padding: 0 !important; }
-  #print-area .komposisi-doc { border: 0; border-radius: 0; padding: 0; font-size: 11px; }
+  #print-area .komposisi-doc { border: 0; border-radius: 0; padding: 0; font-size: 12pt; }
   @page { size: A4; margin: 0; }
 }
 
