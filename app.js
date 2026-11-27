@@ -235,9 +235,9 @@
       desc: 'Daftar mesin, spesifikasi, kapasitas, dan status operasional.',
       collection: 'machines', defaultSort: { key: 'code', dir: 'asc' },
       filters: [
-        { key: 'status', label: 'Semua status', options: ['Ready', 'Standby', 'Perawatan', 'Rusak'] },
-        { key: 'line', label: 'Semua line', from: 'mesin', fromKey: 'line' },
-        { key: 'jalur', label: 'Semua jalur', options: ['2 jalur', '4 jalur', '6 jalur', '8 jalur'] }
+        { key: 'status', label: 'Status', options: ['Ready', 'Standby', 'Perawatan', 'Rusak'] },
+        { key: 'line', label: 'Line', from: 'mesin', fromKey: 'line' },
+        { key: 'jalur', label: 'Jalur', options: ['2 jalur', '4 jalur', '6 jalur', '8 jalur'] }
       ],
       columns: [
         { key: 'code', label: 'Kode', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
@@ -271,7 +271,7 @@
       desc: 'Catatan servis, perbaikan, kalibrasi, dan biaya per mesin.',
       collection: 'maintenances', defaultSort: { key: 'date', dir: 'desc' },
       filters: [
-        { key: 'status', label: 'Semua status', options: ['Terjadwal', 'Proses', 'Selesai', 'Dibatalkan'] },
+        { key: 'status', label: 'Status', options: ['Terjadwal', 'Proses', 'Selesai', 'Dibatalkan'] },
         { key: 'type', label: 'Semua jenis', options: ['Preventif', 'Korektif', 'Inspeksi', 'Kalibrasi'] },
         { key: 'machineId', label: 'Semua mesin', optionsFrom: MACHINE_OPTIONS }
       ],
