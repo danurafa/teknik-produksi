@@ -20,6 +20,7 @@ Cukup buka `index.html` di browser (Chrome / Edge). Tidak perlu instalasi, build
 - **Form Komposisi Bahan**: modul khusus yang mengikuti template Word `FORM KOMPOSISI BAHAN.docx` — 12 golongan, kolom Material/Warna/Jumlah benang/%, 10 field Speck Produk, Berat/Yard + 3%, efisiensi, antisipasi produksi, dan tanda tangan.
   - **Impor Word**: baca `.docx` yang sudah diisi → disimpan sebagai data form di aplikasi.
   - **Generate Word**: data form diisi ke template → unduh `.docx`.
+  - **Lihat / Preview**: tampilan read-only menyerupai form Word, bisa langsung **dicetak** atau diunduh sebagai Word.
   - Template juga disimpan sebagai `templates/komposisi-template.js` (base64) supaya tetap jalan saat aplikasi dibuka lewat `file://`.
 - **Pencarian & filter** di setiap tabel, pengurutan kolom, pagination 10 baris.
 - **Ekspor CSV** per modul dan **ekspor/impor JSON** untuk backup atau pindah device.

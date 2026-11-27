@@ -57,7 +57,9 @@
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
     down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg>',
     up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9m0 0 4 4m-4-4-4 4M4 5h16"/></svg>',
-    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg>'
+    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg>',
+    view: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+    print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>'
   };
 
   const TONES = {
@@ -457,6 +459,7 @@
                   <td>${esc(r.lebar || '-')}</td>
                   <td>${esc(r.finishing || '-')}</td>
                   <td><div class="row-actions">
+                    <button class="btn btn-sm" type="button" data-action="komposisi-view" data-id="${esc(r.id)}" title="Lihat form">${ICON.view} Lihat</button>
                     <button class="btn btn-sm" type="button" data-action="komposisi-word" data-id="${esc(r.id)}" title="Unduh Word">${ICON.down} Word</button>
                     <button class="btn btn-sm btn-icon" type="button" data-action="komposisi-edit" data-id="${esc(r.id)}" title="Ubah">${ICON.edit}</button>
                     <button class="btn btn-sm btn-icon btn-danger" type="button" data-action="komposisi-delete" data-id="${esc(r.id)}" title="Hapus">${ICON.trash}</button>
@@ -479,6 +482,83 @@
   }
 
   function renderKomposisiArea() { renderKomposisi(); }
+
+  function komposisiPreviewHTML(id) {
+    const rec = komposisiOf(id);
+    if (!rec) return '';
+    const r = normalizeKomposisi(rec);
+    const v = (x) => esc(x ?? '');
+    const d = (x) => x ? v(x) : '-';
+    const tanggal = r.tanggal ? fmtDate(r.tanggal) : '-';
+    const berat = Number(String(r.beratYard).replace(',', '.')) || 0;
+    const plus = r.beratYard ? (Math.round(berat * 1.03 * 100) / 100) : '-';
+    const rows = r.rows.map((row, i) => {
+      const sf = SPECK_FIELDS[i];
+      const speck = sf ? `${sf.label}: ${d(r.speck[sf.key])}` : '';
+      return `<tr>
+        <td>${v(row.golongan)}</td>
+        <td>${d(row.material)}</td>
+        <td>${d(row.warna)}</td>
+        <td>${d(row.jumlahBenang)}</td>
+        <td>${d(row.persen)}</td>
+        <td>${speck}</td>
+      </tr>`;
+    }).join('');
+
+    return `
+      <div class="komposisi-doc">
+        <h3>KOMPOSISI BAHAN JADI</h3>
+        <div class="doc-meta">
+          <span>Tanggal: <b>${tanggal}</b></span>
+          <span>No. FORM: <b>${d(r.noForm)}</b></span>
+          <span>No. sampel: <b>${d(r.noSampel)}</b></span>
+          <span>Customer: <b>${d(r.customer)}</b></span>
+          <span>Lebar: <b>${d(r.lebar)}</b></span>
+          <span>Finishing: <b>${d(r.finishing)}</b></span>
+        </div>
+        <div class="doc-note"><b>Berat/Yard</b> = ${d(r.beratYard)} gr/yrd + 3% = <b>${plus}</b> gr/yrd</div>
+        <table>
+          <thead><tr><th>Golongan</th><th>Material</th><th>Warna</th><th>Jumlah benang</th><th>%</th><th>Speck Produk</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <div class="doc-note"><b>Efisiensi</b>: ${d(r.efisiensi)}</div>
+        <div class="doc-note"><b>Antisipasi Produksi</b>: ${d(r.antisipasiProduksi)}</div>
+        <div class="doc-sign">
+          <div>Dibuat: <b>${d(r.dibuat)}</b></div>
+          <div>Disetujui: <b>${d(r.disetujui)}</b></div>
+        </div>
+      </div>`;
+  }
+
+  function openKomposisiView(id) {
+    if (!komposisiOf(id)) { toast('Form tidak ditemukan.', 'err'); return; }
+    modal({
+      title: 'Lihat Form Komposisi',
+      sub: komposisiOf(id).noForm || 'Form komposisi bahan',
+      wide: true,
+      body: komposisiPreviewHTML(id),
+      footer: `<button class="btn" type="button" data-action="close-modal">Tutup</button>
+               <button class="btn" type="button" data-action="komposisi-cetak" data-id="${esc(id)}">${ICON.print} Cetak</button>
+               <button class="btn" type="button" data-action="komposisi-edit" data-id="${esc(id)}">${ICON.edit} Ubah</button>
+               <button class="btn btn-primary" type="button" data-action="komposisi-word" data-id="${esc(id)}">${ICON.down} Unduh Word</button>`
+    });
+  }
+
+  function printKomposisi(id) {
+    const html = komposisiPreviewHTML(id);
+    if (!html) return;
+    let area = el('#print-area');
+    if (!area) {
+      area = document.createElement('div');
+      area.id = 'print-area';
+      document.body.appendChild(area);
+    }
+    area.innerHTML = html;
+    const cleanup = () => { area.innerHTML = ''; };
+    window.addEventListener('afterprint', cleanup, { once: true });
+    window.print();
+    setTimeout(cleanup, 1500);
+  }
 
   function openKomposisiForm(id) {
     const existing = id ? komposisiOf(id) : null;
@@ -804,11 +884,11 @@
   /* ---------- Modal ---------- */
   function closeModal() { const root = el('#modal-root'); if (root) root.innerHTML = ''; }
 
-  function modal({ title, sub = '', body, footer, small = false }) {
+  function modal({ title, sub = '', body, footer, small = false, wide = false }) {
     const root = el('#modal-root');
     root.innerHTML = `
       <div class="modal-overlay" data-action="overlay">
-        <div class="modal ${small ? 'small' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <div class="modal ${small ? 'small' : ''} ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
           <div class="modal-head">
             <div><h3>${esc(title)}</h3>${sub ? `<div class="modal-sub">${esc(sub)}</div>` : ''}</div>
             <button class="icon-btn" type="button" data-action="close-modal" aria-label="Tutup">${ICON.close}</button>
@@ -1376,6 +1456,8 @@
           case 'export-json': exportJSON(); return;
           case 'import-json': el('#import-file').click(); return;
           case 'komposisi-add': openKomposisiForm(null); return;
+          case 'komposisi-view': openKomposisiView(id); return;
+          case 'komposisi-cetak': printKomposisi(id); return;
           case 'komposisi-edit': openKomposisiForm(id); return;
           case 'komposisi-delete': deleteKomposisi(id); return;
           case 'komposisi-word': generateKomposisiWord(id); return;
