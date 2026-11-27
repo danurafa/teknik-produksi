@@ -17,6 +17,10 @@ Cukup buka `index.html` di browser (Chrome / Edge). Tidak perlu instalasi, build
 - **Routing**: urutan proses per produk; waktu siklus diambil otomatis dari master Proses.
 - **BOM Material**: kebutuhan material per unit produk beserta satuan dan catatan.
 - **Parameter Kualitas**: target, batas min/max, satuan, dan metode pengukuran.
+- **Form Komposisi Bahan**: modul khusus yang mengikuti template Word `FORM KOMPOSISI BAHAN.docx` — 12 golongan, kolom Material/Warna/Jumlah benang/%, 10 field Speck Produk, Berat/Yard + 3%, efisiensi, antisipasi produksi, dan tanda tangan.
+  - **Impor Word**: baca `.docx` yang sudah diisi → disimpan sebagai data form di aplikasi.
+  - **Generate Word**: data form diisi ke template → unduh `.docx`.
+  - Template juga disimpan sebagai `templates/komposisi-template.js` (base64) supaya tetap jalan saat aplikasi dibuka lewat `file://`.
 - **Pencarian & filter** di setiap tabel, pengurutan kolom, pagination 10 baris.
 - **Ekspor CSV** per modul dan **ekspor/impor JSON** untuk backup atau pindah device.
 - **Tema terang/gelap**, tampilan responsif untuk HP/tablet, dan cetak yang rapi.
@@ -36,14 +40,19 @@ Saat pertama dibuka, aplikasi mengisi **data contoh** agar tampilan tidak kosong
 
 ```
 D:\teknik-produksi\
-├── index.html    # kerangka aplikasi + navigasi
-├── styles.css    # tema, komponen, layout responsif, print CSS
-├── app.js        # logika CRUD, schema data, pencarian, backup
-└── README.md     # dokumentasi ini
+├── index.html                         # kerangka aplikasi + navigasi
+├── styles.css                         # tema, komponen, layout responsif, print CSS
+├── app.js                             # logika CRUD, schema data, pencarian, backup, Word
+├── templates\
+│   ├── FORM KOMPOSISI BAHAN.docx      # template Word asli
+│   └── komposisi-template.js          # base64 template (dibuka via file://)
+├── vendor\jszip.min.js                # pembaca/pembuat .docx (lokal, MIT)
+└── README.md                          # dokumentasi ini
 ```
 
 ## Catatan pengembangan
 
 - Semua schema tabel dan form ada di objek `SCHEMAS` dalam `app.js`; menambah kolom cukup mengubah `columns` dan `fields`.
-- Tidak ada dependency eksternal / CDN, jadi aplikasi tetap jalan offline.
+- Modul **Form Komposisi Bahan** punya perender/form sendiri (`renderKomposisi`, `openKomposisiForm`, `generateKomposisiWord`, `importKomposisiWord`) karena strukturnya mengikuti template Word.
+- Tidak ada dependency CDN — JSZip disimpan lokal di `vendor\`, jadi aplikasi tetap jalan offline.
 - Versi awal ini sengaja memakai penyimpanan lokal. Jika nanti dibutuhkan akses multi-device + login, backend bisa ditambahkan tanpa mengubah UI secara besar-besaran.

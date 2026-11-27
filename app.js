@@ -70,7 +70,7 @@
   /* ---------- Database ---------- */
   const blankDB = () => ({
     version: 1,
-    machines: [], maintenances: [], processes: [], routings: [], bom: [], quality: [],
+    machines: [], maintenances: [], processes: [], routings: [], bom: [], quality: [], komposisi: [],
     activity: []
   });
 
@@ -349,10 +349,32 @@
         { key: 'method', label: 'Metode Pengukuran', placeholder: 'Jangka sorong, timbangan, dll.' },
         { key: 'note', label: 'Catatan', type: 'textarea', span: 2, placeholder: 'Keterangan tambahan (opsional)' }
       ]
+    },
+
+    komposisi: {
+      title: 'Form Komposisi Bahan', eyebrow: 'TEKNIK PRODUKSI', singular: 'Form',
+      desc: 'Form komposisi bahan jadi sesuai template Word: golongan, material, warna, benang, dan spesifikasi produk.',
+      collection: 'komposisi', custom: true
     }
   };
 
   const MODULE_ORDER = ['mesin', 'perawatan', 'proses', 'routing', 'bom', 'kualitas'];
+  const COUNT_ORDER = [...MODULE_ORDER, 'komposisi'];
+
+  const GOLONGAN = ['Dasar 1', 'Dasar 2', 'Dasar 3', 'Dasar 4', 'Ikat', 'Isi', 'Huruf 1', 'Huruf 2', 'Sistim', 'Latex 1', 'Latex 2', 'Pakan'];
+  const SPECK_FIELDS = [
+    { key: 'elongation', label: 'Elongation' },
+    { key: 'tension', label: 'Tension' },
+    { key: 'jumlahJq', label: 'Jumlah JQ' },
+    { key: 'jumlahTangkai', label: 'Jumlah Tangkai' },
+    { key: 'noSisir', label: 'No Sisir' },
+    { key: 'kecepatan700', label: 'Kecepatan/menit (700 RPM)' },
+    { key: 'kecepatan900', label: 'Kecepatan/menit (900 RPM)' },
+    { key: 'jenisMesin', label: 'Jenis Mesin' },
+    { key: 'kepadatan', label: 'Kepadatan' },
+    { key: 'ketebalan', label: 'Ketebalan' }
+  ];
+  const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
   const state = {
     module: 'dashboard',
@@ -380,6 +402,389 @@
     if (s <= 14) return `<span class="badge warn plain">${fmtDate(date)} · ${s}h</span>`;
     return `<span class="mono">${fmtDate(date)}</span>`;
   };
+
+  /* ---------- Form Komposisi Bahan ---------- */
+  const emptyKomposisi = () => ({
+    noForm: '', tanggal: todayISO(), noSampel: '', customer: '', lebar: '', finishing: '', beratYard: '',
+    rows: GOLONGAN.map((g) => ({ golongan: g, material: '', warna: '', jumlahBenang: '', persen: '' })),
+    speck: SPECK_FIELDS.reduce((o, f) => ({ ...o, [f.key]: '' }), {}),
+    efisiensi: '', antisipasiProduksi: '', dibuat: '', disetujui: ''
+  });
+
+  function normalizeKomposisi(r) {
+    const base = emptyKomposisi();
+    if (!r || typeof r !== 'object') return base;
+    const out = { ...base, ...r, id: r.id || uid() };
+    out.rows = GOLONGAN.map((g, i) => ({ ...base.rows[i], ...((r.rows || [])[i] || {}) }));
+    out.speck = SPECK_FIELDS.reduce((o, f) => ({ ...o, [f.key]: (r.speck || {})[f.key] || '' }), {});
+    return out;
+  }
+
+  const komposisiOf = (id) => db.komposisi.find((r) => r.id === id) || null;
+
+  function renderKomposisi() {
+    const q = state.search.trim().toLowerCase();
+    let rows = db.komposisi.slice().sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')));
+    if (q) rows = rows.filter((r) => JSON.stringify(r).toLowerCase().includes(q));
+    const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    if (state.page > totalPages) state.page = totalPages;
+    const start = (state.page - 1) * PAGE_SIZE;
+    const shown = rows.slice(start, start + PAGE_SIZE);
+
+    el('#main-content').innerHTML = `
+      <div class="section-head">
+        <div><h2>Form Komposisi Bahan</h2><p>${esc(SCHEMAS.komposisi.desc)}</p></div>
+        <div class="section-actions">
+          <button class="btn" type="button" data-action="komposisi-import">${ICON.up} Impor dari Word</button>
+          <button class="btn btn-primary" type="button" data-action="komposisi-add">${ICON.plus} Tambah Form</button>
+        </div>
+      </div>
+      <section class="card">
+        <div class="toolbar">
+          <span class="field-inline">Template: <b>FORM KOMPOSISI BAHAN.docx</b></span>
+          <span class="toolbar-info" id="toolbar-info">${rows.length ? `Menampilkan ${start + 1}–${Math.min(start + PAGE_SIZE, rows.length)} dari ${rows.length} form` : 'Belum ada form'}</span>
+        </div>
+        <div id="komposisi-area">
+          ${shown.length ? `
+            <div class="table-wrap"><table class="data-table">
+              <thead><tr><th>No. FORM</th><th>Tanggal</th><th>Customer</th><th>No. Sampel</th><th>Lebar</th><th>Finishing</th><th class="right">Aksi</th></tr></thead>
+              <tbody>${shown.map((r) => `
+                <tr>
+                  <td><span class="mono">${esc(r.noForm || '-')}</span></td>
+                  <td><span class="mono">${fmtDate(r.tanggal)}</span></td>
+                  <td><span class="cell-title">${esc(r.customer || '-')}</span></td>
+                  <td>${esc(r.noSampel || '-')}</td>
+                  <td>${esc(r.lebar || '-')}</td>
+                  <td>${esc(r.finishing || '-')}</td>
+                  <td><div class="row-actions">
+                    <button class="btn btn-sm" type="button" data-action="komposisi-word" data-id="${esc(r.id)}" title="Unduh Word">${ICON.down} Word</button>
+                    <button class="btn btn-sm btn-icon" type="button" data-action="komposisi-edit" data-id="${esc(r.id)}" title="Ubah">${ICON.edit}</button>
+                    <button class="btn btn-sm btn-icon btn-danger" type="button" data-action="komposisi-delete" data-id="${esc(r.id)}" title="Hapus">${ICON.trash}</button>
+                  </div></td>
+                </tr>`).join('')}</tbody>
+            </table></div>
+            ${rows.length > PAGE_SIZE ? `<div class="pagination"><span>Halaman ${state.page} dari ${totalPages}</span><div class="page-buttons">
+              <button class="btn btn-sm" type="button" data-action="page" data-page="${state.page - 1}" ${state.page === 1 ? 'disabled' : ''}>Sebelumnya</button>
+              ${pageNumbers(state.page, totalPages).map((p) => p === '…' ? '<span class="muted">…</span>' : `<button class="page-num ${p === state.page ? 'active' : ''}" type="button" data-action="page" data-page="${p}">${p}</button>`).join('')}
+              <button class="btn btn-sm" type="button" data-action="page" data-page="${state.page + 1}" ${state.page === totalPages ? 'disabled' : ''}>Berikutnya</button>
+            </div></div>` : ''}`
+            : `<div class="empty-state">${ICON.search}<strong>Belum ada form komposisi</strong>
+                <div>Tambah form baru atau impor dari file Word.</div>
+                <div style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+                  <button class="btn" type="button" data-action="komposisi-import">${ICON.up} Impor Word</button>
+                  <button class="btn btn-primary" type="button" data-action="komposisi-add">${ICON.plus} Tambah Form</button>
+                </div></div>`}
+        </div>
+      </section>`;
+  }
+
+  function renderKomposisiArea() { renderKomposisi(); }
+
+  function openKomposisiForm(id) {
+    const existing = id ? komposisiOf(id) : null;
+    if (id && !existing) { toast('Form tidak ditemukan.', 'err'); return; }
+    const r = existing ? normalizeKomposisi(existing) : emptyKomposisi();
+    const input = (name, value, placeholder) =>
+      `<input name="${name}" value="${esc(value)}" placeholder="${esc(placeholder || '')}">`;
+    const identity = `
+      <div class="comp-section">
+        <h4>Identitas Form</h4>
+        <div class="form-grid">
+          <div class="field"><label>No. FORM <span class="req">*</span></label>${input('noForm', r.noForm, 'FK-001')}</div>
+          <div class="field"><label>Tanggal</label><input type="date" name="tanggal" value="${esc(r.tanggal)}"></div>
+          <div class="field"><label>No. Sampel</label>${input('noSampel', r.noSampel, 'S-001')}</div>
+          <div class="field"><label>Customer</label>${input('customer', r.customer, 'Nama customer')}</div>
+          <div class="field"><label>Lebar</label>${input('lebar', r.lebar, 'cm / inch')}</div>
+          <div class="field"><label>Finishing</label>${input('finishing', r.finishing, 'Jenis finishing')}</div>
+          <div class="field span-2"><label>Berat per Yard (gr/yrd)</label>${input('beratYard', r.beratYard, 'Contoh: 320')}</div>
+        </div>
+      </div>`;
+    const rowsHtml = GOLONGAN.map((g, i) => {
+      const row = r.rows[i];
+      return `<tr>
+        <td>${esc(g)}</td>
+        <td>${input('mat-' + i, row.material, 'Material')}</td>
+        <td>${input('wrn-' + i, row.warna, 'Warna')}</td>
+        <td>${input('ben-' + i, row.jumlahBenang, 'Jumlah benang')}</td>
+        <td>${input('pct-' + i, row.persen, '%')}</td>
+      </tr>`;
+    }).join('');
+    const komposisi = `
+      <div class="comp-section">
+        <h4>Komposisi Bahan</h4>
+        <div class="table-wrap"><table class="comp-table">
+          <thead><tr><th>Golongan</th><th class="col-material">Material</th><th class="col-warna">Warna</th><th class="col-benang">Jumlah benang</th><th class="col-persen">%</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table></div>
+      </div>`;
+    const speck = `
+      <div class="comp-section">
+        <h4>Speck Produk</h4>
+        <div class="spec-grid">${SPECK_FIELDS.map((f) => `
+          <div class="field"><label>${esc(f.label)}</label>${input('speck-' + f.key, r.speck[f.key], 'Isi nilai')}</div>`).join('')}</div>
+      </div>`;
+    const lain = `
+      <div class="comp-section">
+        <h4>Efisiensi &amp; Persetujuan</h4>
+        <div class="form-grid">
+          <div class="field span-2"><label>Antisipasi Produksi</label>${input('antisipasiProduksi', r.antisipasiProduksi, 'Catatan antisipasi')}</div>
+          <div class="field"><label>Efisiensi</label>${input('efisiensi', r.efisiensi, 'Nilai efisiensi')}</div>
+          <div class="field"><label>Dibuat</label>${input('dibuat', r.dibuat, 'Nama pembuat')}</div>
+          <div class="field"><label>Disetujui</label>${input('disetujui', r.disetujui, 'Nama penyetuju')}</div>
+        </div>
+      </div>`;
+
+    modal({
+      title: `${existing ? 'Ubah' : 'Tambah'} Form Komposisi`,
+      sub: r.noForm || 'Form komposisi bahan',
+      body: `<form id="komposisi-form">${identity}${komposisi}${speck}${lain}</form>`,
+      footer: `<button class="btn" type="button" data-action="close-modal">Batal</button>
+               <button class="btn btn-primary" type="button" data-action="save-komposisi" data-id="${esc(id || '')}">Simpan Form</button>`
+    });
+    el('#komposisi-form').addEventListener('submit', (e) => { e.preventDefault(); saveKomposisi(id); });
+  }
+
+  function saveKomposisi(id) {
+    const form = el('#komposisi-form');
+    if (!form || !form.reportValidity()) return;
+    const fd = new FormData(form);
+    const val = (k) => String(fd.get(k) ?? '').trim();
+    if (!val('noForm')) { toast('No. FORM wajib diisi.', 'warn'); return; }
+    const base = id ? normalizeKomposisi(komposisiOf(id)) : { ...emptyKomposisi(), id: uid(), createdAt: nowISO() };
+    ['noForm', 'tanggal', 'noSampel', 'customer', 'lebar', 'finishing', 'beratYard', 'antisipasiProduksi', 'efisiensi', 'dibuat', 'disetujui']
+      .forEach((k) => { base[k] = val(k); });
+    base.rows = GOLONGAN.map((g, i) => ({
+      golongan: g, material: val('mat-' + i), warna: val('wrn-' + i),
+      jumlahBenang: val('ben-' + i), persen: val('pct-' + i)
+    }));
+    base.speck = SPECK_FIELDS.reduce((o, f) => ({ ...o, [f.key]: val('speck-' + f.key) }), {});
+    base.updatedAt = nowISO();
+    if (id) {
+      const idx = db.komposisi.findIndex((r) => r.id === id);
+      if (idx >= 0) db.komposisi[idx] = base;
+      logActivity(`Mengubah form komposisi: ${base.noForm}`);
+    } else {
+      db.komposisi.push(base);
+      logActivity(`Menambah form komposisi: ${base.noForm}`);
+    }
+    saveDB(); closeModal(); render();
+    toast(id ? 'Form komposisi diperbarui.' : 'Form komposisi disimpan.', 'ok');
+  }
+
+  function deleteKomposisi(id) {
+    const r = komposisiOf(id);
+    if (!r) return;
+    confirmModal({
+      title: 'Hapus Form Komposisi', danger: true, confirmLabel: 'Ya, hapus',
+      message: `Yakin menghapus form ${r.noForm || '(tanpa nomor)'}?`,
+      onConfirm: () => {
+        db.komposisi = db.komposisi.filter((x) => x.id !== id);
+        logActivity(`Menghapus form komposisi: ${r.noForm || id}`);
+        saveDB(); render(); toast('Form dihapus.', 'ok');
+      }
+    });
+  }
+
+  const wordText = (node) => Array.from(node.getElementsByTagNameNS(WORD_NS, 't'))
+    .map((t) => t.textContent || '').join('');
+
+  function setWordText(node, text) {
+    const ts = node.getElementsByTagNameNS(WORD_NS, 't');
+    if (ts.length) {
+      ts[0].textContent = String(text);
+      for (let i = 1; i < ts.length; i++) ts[i].textContent = '';
+    } else {
+      const run = node.ownerDocument.createElementNS(WORD_NS, 'r');
+      const t = node.ownerDocument.createElementNS(WORD_NS, 't');
+      t.textContent = String(text);
+      run.appendChild(t);
+      node.appendChild(run);
+    }
+  }
+
+  const findWordParagraph = (doc, needle) => Array.from(doc.getElementsByTagNameNS(WORD_NS, 'p'))
+    .find((p) => wordText(p).includes(needle));
+
+  function findKomposisiTable(doc) {
+    return Array.from(doc.getElementsByTagNameNS(WORD_NS, 'tbl')).find((tbl) => {
+      const first = tbl.getElementsByTagNameNS(WORD_NS, 'tr')[0];
+      if (!first) return false;
+      const head = wordText(first);
+      return head.includes('Golongan') && head.includes('Material');
+    });
+  }
+
+  function tableRows(tbl) { return Array.from(tbl.getElementsByTagNameNS(WORD_NS, 'tr')); }
+  function rowCells(tr) { return Array.from(tr.children).filter((n) => n.localName === 'tc'); }
+
+  async function generateKomposisiWord(id) {
+    const record = komposisiOf(id);
+    if (!record) { toast('Form tidak ditemukan.', 'err'); return; }
+    if (typeof JSZip === 'undefined' || !window.KOMPOSISI_TEMPLATE_BASE64) {
+      toast('Template Word belum termuat.', 'err'); return;
+    }
+    try {
+      const r = normalizeKomposisi(record);
+      const bin = atob(window.KOMPOSISI_TEMPLATE_BASE64);
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      const zip = await JSZip.loadAsync(bytes);
+      const xml = await zip.file('word/document.xml').async('string');
+      const doc = new DOMParser().parseFromString(xml, 'application/xml');
+      const tables = Array.from(doc.getElementsByTagNameNS(WORD_NS, 'tbl'));
+
+      let p = findWordParagraph(doc, 'Tanggal');
+      if (p) setWordText(p, `Tanggal      : ${r.tanggal || '-'}     No. FORM : ${r.noForm || '-'}`);
+      p = findWordParagraph(doc, 'No. sampel');
+      if (p) setWordText(p, `No. sampel : ${r.noSampel || '-'}     Customer : ${r.customer || '-'}`);
+      p = findWordParagraph(doc, 'Lebar');
+      if (p) setWordText(p, `Lebar : ${r.lebar || '-'}     Finishing : ${r.finishing || '-'}`);
+      const berat = Number(String(r.beratYard).replace(',', '.')) || 0;
+      const plus = r.beratYard ? (Math.round(berat * 1.03 * 100) / 100) : '-';
+      p = findWordParagraph(doc, 'Berat/Yard');
+      if (p) setWordText(p, `Berat/Yard = ${r.beratYard || '-'} gr/yrd + 3% = ${plus} gr/yrd`);
+      p = findWordParagraph(doc, 'Antisipasi Produksi');
+      if (p) setWordText(p, `Antisipasi Produksi: ${r.antisipasiProduksi || ''}`);
+
+      const comp = findKomposisiTable(doc);
+      if (comp) {
+        tableRows(comp).slice(1).forEach((tr, i) => {
+          const cells = rowCells(tr);
+          if (cells.length < 6) return;
+          const row = r.rows[i];
+          if (row) {
+            setWordText(cells[1], row.material || '');
+            setWordText(cells[2], row.warna || '');
+            setWordText(cells[3], row.jumlahBenang || '');
+            setWordText(cells[4], row.persen || '');
+          }
+          const sf = SPECK_FIELDS[i];
+          if (sf && r.speck[sf.key]) {
+            const old = wordText(cells[5]);
+            const prefix = old.includes(':') ? old.split(':')[0] + ':' : sf.label + ':';
+            setWordText(cells[5], `${prefix} ${r.speck[sf.key]}`);
+          }
+        });
+      }
+
+      const eff = tables.find((t) => {
+        const rows = tableRows(t);
+        return rows.length === 2 && rows.every((tr) => rowCells(tr).length === 2) &&
+          !wordText(t).includes('DIBUAT') && !wordText(t).includes('Golongan');
+      });
+      if (eff && r.efisiensi) {
+        const cell = rowCells(tableRows(eff)[0])[0];
+        if (cell) setWordText(cell, r.efisiensi);
+      }
+
+      const sign = tables.find((t) => wordText(t).includes('DIBUAT'));
+      if (sign && tableRows(sign).length > 1) {
+        const cells = rowCells(tableRows(sign)[1]);
+        if (cells[0] && r.dibuat) setWordText(cells[0], r.dibuat);
+        if (cells[1] && r.disetujui) setWordText(cells[1], r.disetujui);
+      }
+
+      zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
+      const blob = await zip.generateAsync({
+        type: 'blob',
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      });
+      downloadBlob(blob, `Form Komposisi ${r.noForm || 'tanpa-nomor'}.docx`);
+      toast('Word komposisi berhasil diunduh.', 'ok');
+    } catch (err) {
+      console.error('[Komposisi] generateWord', err);
+      toast('Gagal membuat file Word.', 'err');
+    }
+  }
+
+  function parseDateText(v) {
+    const s = String(v || '').trim();
+    let m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    return todayISO();
+  }
+
+  async function importKomposisiWord(file) {
+    if (!file) return;
+    if (typeof JSZip === 'undefined') { toast('Library Word belum termuat.', 'err'); return; }
+    try {
+      const zip = await JSZip.loadAsync(await file.arrayBuffer());
+      const xml = await zip.file('word/document.xml').async('string');
+      const doc = new DOMParser().parseFromString(xml, 'application/xml');
+      const r = emptyKomposisi();
+
+      let p = findWordParagraph(doc, 'Tanggal');
+      if (p) {
+        const m = wordText(p).match(/Tanggal\s*:\s*(.*?)\s*No\.\s*FORM\s*:\s*(.*)/i);
+        if (m) { r.tanggal = parseDateText(m[1]); r.noForm = m[2].trim(); }
+      }
+      p = findWordParagraph(doc, 'No. sampel');
+      if (p) {
+        const m = wordText(p).match(/No\.\s*sampel\s*:\s*(.*?)\s*Customer\s*:\s*(.*)/i);
+        if (m) { r.noSampel = m[1].trim(); r.customer = m[2].trim(); }
+      }
+      p = findWordParagraph(doc, 'Lebar');
+      if (p) {
+        const m = wordText(p).match(/Lebar\s*:\s*(.*?)\s*Finishing\s*:\s*(.*)/i);
+        if (m) { r.lebar = m[1].trim(); r.finishing = m[2].trim(); }
+      }
+      p = findWordParagraph(doc, 'Berat/Yard');
+      if (p) {
+        const m = wordText(p).match(/Berat\/Yard\s*=\s*([\d.,]+)/i);
+        if (m) r.beratYard = m[1].replace(',', '.');
+      }
+      p = findWordParagraph(doc, 'Antisipasi Produksi');
+      if (p) r.antisipasiProduksi = wordText(p).split(':').slice(1).join(':').trim();
+
+      const comp = findKomposisiTable(doc);
+      if (comp) {
+        tableRows(comp).slice(1).forEach((tr, i) => {
+          const cells = rowCells(tr);
+          if (cells.length < 6) return;
+          const label = wordText(cells[0]).trim();
+          const idx = GOLONGAN.indexOf(label);
+          const target = r.rows[idx >= 0 ? idx : i];
+          if (target) {
+            target.material = wordText(cells[1]).trim();
+            target.warna = wordText(cells[2]).trim();
+            target.jumlahBenang = wordText(cells[3]).trim();
+            target.persen = wordText(cells[4]).trim();
+          }
+          const sf = SPECK_FIELDS[i];
+          if (sf) r.speck[sf.key] = wordText(cells[5]).split(':').slice(1).join(':').trim();
+        });
+      }
+
+      const tables = Array.from(doc.getElementsByTagNameNS(WORD_NS, 'tbl'));
+      const eff = tables.find((t) => {
+        const rows = tableRows(t);
+        return rows.length === 2 && rows.every((tr) => rowCells(tr).length === 2) &&
+          !wordText(t).includes('DIBUAT') && !wordText(t).includes('Golongan');
+      });
+      if (eff) r.efisiensi = wordText(rowCells(tableRows(eff)[0])[0]).trim();
+      const sign = tables.find((t) => wordText(t).includes('DIBUAT'));
+      if (sign && tableRows(sign).length > 1) {
+        const cells = rowCells(tableRows(sign)[1]);
+        r.dibuat = cells[0] ? wordText(cells[0]).trim() : '';
+        r.disetujui = cells[1] ? wordText(cells[1]).trim() : '';
+      }
+
+      confirmModal({
+        title: 'Impor Form Komposisi',
+        message: `Form "${r.noForm || '(tanpa nomor)'}" dari ${file.name} akan disimpan sebagai data baru. Lanjutkan?`,
+        confirmLabel: 'Ya, simpan',
+        onConfirm: () => {
+          r.id = uid(); r.createdAt = nowISO(); r.updatedAt = nowISO();
+          db.komposisi.push(r);
+          logActivity(`Mengimpor form komposisi dari Word: ${r.noForm || file.name}`);
+          saveDB(); render(); toast('Form komposisi berhasil diimpor.', 'ok');
+        }
+      });
+    } catch (err) {
+      console.error('[Komposisi] importWord', err);
+      toast('Gagal membaca file Word.', 'err');
+    }
+  }
 
   /* ---------- Toast ---------- */
   function toast(message, type = 'info') {
@@ -479,11 +884,11 @@
 
   /* ---------- Render: shell ---------- */
   function updateSidebarCounts() {
-    MODULE_ORDER.forEach((m) => {
+    COUNT_ORDER.forEach((m) => {
       const node = el(`#count-${m}`);
       if (node) node.textContent = String((db[SCHEMAS[m].collection] || []).length);
     });
-    const total = MODULE_ORDER.reduce((sum, m) => sum + db[SCHEMAS[m].collection].length, 0);
+    const total = COUNT_ORDER.reduce((sum, m) => sum + db[SCHEMAS[m].collection].length, 0);
     const info = el('#storage-info');
     if (info) info.textContent = `${total} data tersimpan di browser ini`;
   }
@@ -500,6 +905,7 @@
     closeSidebar();
     if (state.module === 'dashboard') renderDashboard();
     else if (state.module === 'backup') renderBackup();
+    else if (state.module === 'komposisi') renderKomposisi();
     else renderModule(state.module);
   }
 
@@ -620,6 +1026,14 @@
         results.push({ module: m, title: String(title || '(tanpa judul)'), sub });
       });
     });
+    db.komposisi.forEach((r) => {
+      if (!JSON.stringify(r).toLowerCase().includes(q)) return;
+      results.push({
+        module: 'komposisi',
+        title: r.noForm || '(form tanpa nomor)',
+        sub: `${r.customer || '-'} · ${r.noSampel || '-'}`
+      });
+    });
     const shown = results.slice(0, 12);
     return `<section class="card" style="margin-bottom:18px">
       <div class="card-head"><div><h3>Hasil Pencarian: "${esc(state.search)}"</h3>
@@ -727,11 +1141,11 @@
 
   /* ---------- Render: backup ---------- */
   function renderBackup() {
-    const stats = MODULE_ORDER.map((m) => {
+    const stats = COUNT_ORDER.map((m) => {
       const s = SCHEMAS[m];
       return `<div class="stat-row"><span>${esc(s.title)}</span><b>${db[s.collection].length}</b></div>`;
     }).join('');
-    const total = MODULE_ORDER.reduce((n, m) => n + db[SCHEMAS[m].collection].length, 0);
+    const total = COUNT_ORDER.reduce((n, m) => n + db[SCHEMAS[m].collection].length, 0);
 
     el('#main-content').innerHTML = `
       <div class="section-head">
@@ -961,6 +1375,12 @@
           case 'export-csv': exportCSV(module); return;
           case 'export-json': exportJSON(); return;
           case 'import-json': el('#import-file').click(); return;
+          case 'komposisi-add': openKomposisiForm(null); return;
+          case 'komposisi-edit': openKomposisiForm(id); return;
+          case 'komposisi-delete': deleteKomposisi(id); return;
+          case 'komposisi-word': generateKomposisiWord(id); return;
+          case 'komposisi-import': el('#word-file').click(); return;
+          case 'save-komposisi': saveKomposisi(id || null); return;
           case 'reset-data':
             confirmModal({
               title: 'Reset Data', danger: true, confirmLabel: 'Ya, reset',
@@ -974,7 +1394,9 @@
             });
             return;
           case 'page':
-            state.page = Math.max(1, Number(page) || 1); renderTableArea(); return;
+            state.page = Math.max(1, Number(page) || 1);
+            if (state.module === 'komposisi') renderKomposisiArea(); else renderTableArea();
+            return;
           case 'sort': {
             const cur = sortOf(module);
             state.sort[module] = { key, dir: cur.key === key && cur.dir === 'asc' ? 'desc' : 'asc' };
@@ -999,12 +1421,17 @@
         importFile(e.target.files[0]);
         e.target.value = '';
       }
+      if (e.target.id === 'word-file') {
+        importKomposisiWord(e.target.files[0]);
+        e.target.value = '';
+      }
     });
 
     el('#global-search').addEventListener('input', (e) => {
       state.search = e.target.value;
       state.page = 1;
       if (state.module === 'dashboard' || state.module === 'backup') render();
+      else if (state.module === 'komposisi') renderKomposisiArea();
       else renderTableArea();
     });
 
@@ -1019,8 +1446,10 @@
     el('#sidebar-backdrop').addEventListener('click', closeSidebar);
 
     el('#quick-add').addEventListener('click', () => {
-      const module = SCHEMAS[state.module] ? state.module : 'mesin';
-      openForm(module, null);
+      const module = state.module;
+      if (module === 'komposisi') openKomposisiForm(null);
+      else if (SCHEMAS[module] && !SCHEMAS[module].custom) openForm(module, null);
+      else openForm('mesin', null);
     });
 
     document.addEventListener('keydown', (e) => {

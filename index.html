@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Pangkalan data teknik produksi: mesin, perawatan, proses, routing, BOM, dan parameter kualitas.">
   <title>Pangkalan Data Teknik Produksi</title>
-  <link rel="stylesheet" href="styles.css?v=tp-20261127a">
+  <link rel="stylesheet" href="styles.css?v=tp-20261127c">
 </head>
 <body>
   <div class="app-shell">
@@ -59,6 +59,11 @@
           <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path><path d="m3.3 7 8.7 5 8.7-5M12 22V12"></path></svg></span>
           <span>BOM Material</span>
           <em class="nav-count" id="count-bom">0</em>
+        </button>
+        <button class="nav-item" type="button" data-module="komposisi">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"></path><path d="M14 2v6h6M8 13h8M8 17h5"></path></svg></span>
+          <span>Form Komposisi</span>
+          <em class="nav-count" id="count-komposisi">0</em>
         </button>
         <button class="nav-item" type="button" data-module="kualitas">
           <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"></path><path d="m9 12 2 2 4-4"></path></svg></span>
@@ -122,7 +127,10 @@
   <div id="modal-root"></div>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
   <input type="file" id="import-file" accept="application/json,.json" hidden>
+  <input type="file" id="word-file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
 
-  <script src="app.js?v=tp-20261127a"></script>
+  <script src="vendor/jszip.min.js"></script>
+  <script src="templates/komposisi-template.js"></script>
+  <script src="app.js?v=tp-20261127c"></script>
 </body>
 </html>
