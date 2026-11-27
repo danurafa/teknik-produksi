@@ -149,6 +149,31 @@
     return db;
   }
 
+  // Data lama masih menyimpan "Line 1".."Line N". Ubah ke format huruf
+  // (Line A, Line B, ...) saat data dibaca, termasuk hasil impor JSON.
+  const LINE_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  function normalizeLineValue(v) {
+    const s = String(v ?? '').trim();
+    const m = /^line\s*(\d+)$/i.exec(s);
+    if (!m) return v;
+    const idx = Number(m[1]) - 1;
+    return idx >= 0 && idx < LINE_LETTERS.length
+      ? `Line ${LINE_LETTERS[idx]}` : v;
+  }
+
+  function normalizeDbLines(target) {
+    let changed = false;
+    Object.keys(target || {}).forEach((k) => {
+      if (!Array.isArray(target[k])) return;
+      target[k].forEach((r) => {
+        if (!r || typeof r !== 'object' || typeof r.line !== 'string') return;
+        const next = normalizeLineValue(r.line);
+        if (next !== r.line) { r.line = next; changed = true; }
+      });
+    });
+    return changed;
+  }
+
   function loadDB() {
     try {
       const raw = localStorage.getItem(DB_KEY);
@@ -159,6 +184,9 @@
       Object.keys(fresh).forEach((k) => {
         if (Array.isArray(parsed[k])) fresh[k] = parsed[k];
       });
+      if (normalizeDbLines(fresh)) {
+        try { localStorage.setItem(DB_KEY, JSON.stringify(fresh)); } catch (_) { /* abaikan */ }
+      }
       return fresh;
     } catch (_) {
       return seedDB();
@@ -1717,6 +1745,7 @@
       if (f.type === 'number') v = v === '' ? null : Number(v);
       obj[f.key] = v;
     });
+    if (typeof obj.line === 'string') obj.line = normalizeLineValue(obj.line);
     obj.updatedAt = nowISO();
     if (id) {
       const idx = db[s.collection].findIndex((r) => r.id === id);
@@ -1804,6 +1833,7 @@
         db = { ...blankDB(), ...parsed };
         db.version = 1;
         db.activity = Array.isArray(db.activity) ? db.activity : [];
+        normalizeDbLines(db);
         logActivity('Data dipulihkan dari file backup JSON.');
         saveDB();
         state.module = 'dashboard'; state.search = ''; state.page = 1;
