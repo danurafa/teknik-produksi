@@ -365,17 +365,35 @@
 
   const GOLONGAN = ['Dasar 1', 'Dasar 2', 'Dasar 3', 'Dasar 4', 'Ikat', 'Isi', 'Huruf 1', 'Huruf 2', 'Sistim', 'Latex 1', 'Latex 2', 'Pakan'];
   const SPECK_FIELDS = [
-    { key: 'elongation', label: 'Elongation' },
-    { key: 'tension', label: 'Tension' },
-    { key: 'jumlahJq', label: 'Jumlah JQ' },
-    { key: 'jumlahTangkai', label: 'Jumlah Tangkai' },
-    { key: 'noSisir', label: 'No Sisir' },
-    { key: 'kecepatan700', label: 'Kecepatan/menit (700 RPM)' },
-    { key: 'kecepatan900', label: 'Kecepatan/menit (900 RPM)' },
-    { key: 'jenisMesin', label: 'Jenis Mesin' },
-    { key: 'kepadatan', label: 'Kepadatan' },
-    { key: 'ketebalan', label: 'Ketebalan' }
+    { key: 'elongation', label: 'Elongation', pattern: 'Elongation :  %v%:    (cm)= 100   %', default: 'Elongation :  10:    (cm)= 100   %' },
+    { key: 'tension', label: 'Tension', pattern: 'Tension      :       %v% GF/50%', default: 'Tension      :       GF/50%' },
+    { key: 'jumlahJq', label: 'Jumlah JQ', pattern: 'Jumlah JQ           :             %v% Hook', default: 'Jumlah JQ           :             Hook' },
+    { key: 'jumlahTangkai', label: 'Jumlah Tangkai', pattern: 'Jumlah Tangkai  :   %v%', default: 'Jumlah Tangkai  :   ' },
+    { key: 'noSisir', label: 'No Sisir', pattern: 'No Sisir               :    %v%', default: 'No Sisir               :    ' },
+    { key: 'kecepatan700', label: 'Kecepatan/menit (700 RPM)', pattern: 'Kecepatan/menit  :     %v% cm /700 RPM', default: 'Kecepatan/menit  :     cm /700 RPM' },
+    { key: 'kecepatan900', label: 'Kecepatan/menit (900 RPM)', pattern: 'Kecepatan/menit  :     %v% cm /900 RPM', default: 'Kecepatan/menit  :     cm /900 RPM' },
+    { key: 'jenisMesin', label: 'Jenis Mesin', pattern: 'Jenis Mesin         :     %v% DKY', default: 'Jenis Mesin         :     DKY' },
+    { key: 'kepadatan', label: 'Kepadatan', pattern: 'Kepadatan           :         %v% Pick/inch', default: 'Kepadatan           :         Pick/inch' },
+    { key: 'ketebalan', label: 'Ketebalan', pattern: 'Ketebalan            :       %v% mm', default: 'Ketebalan            :       mm' }
   ];
+
+  const speckField = (key) => SPECK_FIELDS.find((f) => f.key === key);
+  const speckDisplay = (key, value) => {
+    const f = speckField(key);
+    if (!f) return String(value ?? '');
+    return value ? f.pattern.replace('%v%', String(value)) : f.default;
+  };
+  const speckParse = (key, text) => {
+    const f = speckField(key);
+    let s = String(text ?? '').trim();
+    if (!f) return s;
+    const [before, after] = f.pattern.split('%v%');
+    const head = before.trim();
+    const tail = after.trim();
+    if (head && s.startsWith(head)) s = s.slice(head.length);
+    if (tail && s.endsWith(tail)) s = s.slice(0, -tail.length);
+    return s.trim();
+  };
   const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
   const state = {
@@ -488,13 +506,14 @@
     if (!rec) return '';
     const r = normalizeKomposisi(rec);
     const v = (x) => esc(x ?? '');
-    const d = (x) => x ? v(x) : '-';
+    const d = (x) => x ? v(x) : '';
+    const dash = (x) => x ? v(x) : '-';
     const tanggal = r.tanggal ? fmtDate(r.tanggal) : '-';
     const berat = Number(String(r.beratYard).replace(',', '.')) || 0;
     const plus = r.beratYard ? (Math.round(berat * 1.03 * 100) / 100) : '-';
     const rows = r.rows.map((row, i) => {
       const sf = SPECK_FIELDS[i];
-      const speck = sf ? `${sf.label}: ${d(r.speck[sf.key])}` : '';
+      const speck = sf ? v(speckDisplay(sf.key, r.speck[sf.key])) : '';
       return `<tr>
         <td>${v(row.golongan)}</td>
         <td>${d(row.material)}</td>
@@ -509,24 +528,39 @@
       <div class="komposisi-doc">
         <h3>KOMPOSISI BAHAN JADI</h3>
         <div class="doc-meta">
-          <span>Tanggal: <b>${tanggal}</b></span>
-          <span>No. FORM: <b>${d(r.noForm)}</b></span>
-          <span>No. sampel: <b>${d(r.noSampel)}</b></span>
-          <span>Customer: <b>${d(r.customer)}</b></span>
-          <span>Lebar: <b>${d(r.lebar)}</b></span>
-          <span>Finishing: <b>${d(r.finishing)}</b></span>
+          <div><span>Tanggal</span><b>: ${tanggal}</b></div>
+          <div><span>No. FORM</span><b>: ${dash(r.noForm)}</b></div>
+          <div><span>No. sampel</span><b>: ${dash(r.noSampel)}</b></div>
+          <div><span>Customer</span><b>: ${dash(r.customer)}</b></div>
+          <div><span>Lebar</span><b>: ${dash(r.lebar)}</b></div>
+          <div><span>Finishing</span><b>: ${dash(r.finishing)}</b></div>
         </div>
-        <div class="doc-note"><b>Berat/Yard</b> = ${d(r.beratYard)} gr/yrd + 3% = <b>${plus}</b> gr/yrd</div>
-        <table>
+
+        <table class="doc-sample">
+          <tr><td colspan="2" class="doc-sample-title">SAMPLE ORIGINAL</td></tr>
+          <tr><td class="doc-sample-label">SAMPLE</td><td class="doc-sample-img"></td></tr>
+          <tr><td></td><td class="doc-sample-img"></td></tr>
+        </table>
+
+        <div class="doc-berat"><b>Berat/Yard</b> = ${dash(r.beratYard)} gr/yrd + 3% = <b>${plus}</b> gr/yrd</div>
+
+        <table class="doc-comp">
+          <colgroup><col style="width:11.1%"><col style="width:29.4%"><col style="width:14.9%"><col style="width:9.5%"><col style="width:7.3%"><col style="width:27.8%"></colgroup>
           <thead><tr><th>Golongan</th><th>Material</th><th>Warna</th><th>Jumlah benang</th><th>%</th><th>Speck Produk</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
-        <div class="doc-note"><b>Efisiensi</b>: ${d(r.efisiensi)}</div>
-        <div class="doc-note"><b>Antisipasi Produksi</b>: ${d(r.antisipasiProduksi)}</div>
-        <div class="doc-sign">
-          <div>Dibuat: <b>${d(r.dibuat)}</b></div>
-          <div>Disetujui: <b>${d(r.disetujui)}</b></div>
+
+        <div class="doc-rail">
+          <div class="doc-rail-box doc-rail-empty"></div>
+          <div class="doc-rail-box"><b>EFISIENSI</b><div>${d(r.efisiensi)}</div></div>
         </div>
+
+        <div class="doc-antisipasi"><b>Antisipasi Produksi:</b> ${d(r.antisipasiProduksi)}</div>
+
+        <table class="doc-sign">
+          <thead><tr><th>DIBUAT</th><th>DISETUJUI</th></tr></thead>
+          <tbody><tr><td>${dash(r.dibuat)}</td><td>${dash(r.disetujui)}</td></tr></tbody>
+        </table>
       </div>`;
   }
 
@@ -738,11 +772,7 @@
             setWordText(cells[4], row.persen || '');
           }
           const sf = SPECK_FIELDS[i];
-          if (sf && r.speck[sf.key]) {
-            const old = wordText(cells[5]);
-            const prefix = old.includes(':') ? old.split(':')[0] + ':' : sf.label + ':';
-            setWordText(cells[5], `${prefix} ${r.speck[sf.key]}`);
-          }
+          if (sf && r.speck[sf.key]) setWordText(cells[5], speckDisplay(sf.key, r.speck[sf.key]));
         });
       }
 
@@ -831,7 +861,7 @@
             target.persen = wordText(cells[4]).trim();
           }
           const sf = SPECK_FIELDS[i];
-          if (sf) r.speck[sf.key] = wordText(cells[5]).split(':').slice(1).join(':').trim();
+          if (sf) r.speck[sf.key] = speckParse(sf.key, wordText(cells[5]));
         });
       }
 
