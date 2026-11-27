@@ -501,97 +501,53 @@
 
   function renderKomposisiArea() { renderKomposisi(); }
 
-  function komposisiPreviewHTML(id) {
+  async function komposisiPreviewHTML(id) {
     const rec = komposisiOf(id);
     if (!rec) return '';
-    const r = normalizeKomposisi(rec);
-    const v = (x) => esc(x ?? '');
-    const d = (x) => x ? v(x) : '';
-    const dash = (x) => x ? v(x) : '-';
-    const tanggal = r.tanggal ? fmtDate(r.tanggal) : '-';
-    const berat = Number(String(r.beratYard).replace(',', '.')) || 0;
-    const plus = r.beratYard ? (Math.round(berat * 1.03 * 100) / 100) : '-';
-    const rows = r.rows.map((row, i) => {
-      const sf = SPECK_FIELDS[i];
-      const speck = sf ? v(speckDisplay(sf.key, r.speck[sf.key])) : '';
-      return `<tr>
-        <td>${v(row.golongan)}</td>
-        <td>${d(row.material)}</td>
-        <td>${d(row.warna)}</td>
-        <td>${d(row.jumlahBenang)}</td>
-        <td>${d(row.persen)}</td>
-        <td>${speck}</td>
-      </tr>`;
-    }).join('');
-
-    return `
-      <div class="komposisi-doc">
-        <h3>KOMPOSISI BAHAN JADI</h3>
-        <div class="doc-meta">
-          <div><span>Tanggal</span><b>: ${tanggal}</b></div>
-          <div><span>No. FORM</span><b>: ${dash(r.noForm)}</b></div>
-          <div><span>No. sampel</span><b>: ${dash(r.noSampel)}</b></div>
-          <div><span>Customer</span><b>: ${dash(r.customer)}</b></div>
-          <div><span>Lebar</span><b>: ${dash(r.lebar)}</b></div>
-          <div><span>Finishing</span><b>: ${dash(r.finishing)}</b></div>
-        </div>
-
-        <table class="doc-sample">
-          <tr><td colspan="2" class="doc-sample-title">SAMPLE ORIGINAL</td></tr>
-          <tr><td class="doc-sample-label">SAMPLE</td><td class="doc-sample-img"></td></tr>
-          <tr><td></td><td class="doc-sample-img"></td></tr>
-        </table>
-
-        <div class="doc-berat"><b>Berat/Yard</b> = ${dash(r.beratYard)} gr/yrd + 3% = <b>${plus}</b> gr/yrd</div>
-
-        <table class="doc-comp">
-          <colgroup><col style="width:11.1%"><col style="width:29.4%"><col style="width:14.9%"><col style="width:9.5%"><col style="width:7.3%"><col style="width:27.8%"></colgroup>
-          <thead><tr><th>Golongan</th><th>Material</th><th>Warna</th><th>Jumlah benang</th><th>%</th><th>Speck Produk</th></tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-
-        <div class="doc-rail">
-          <div class="doc-rail-box doc-rail-empty"></div>
-          <div class="doc-rail-box"><b>EFISIENSI</b><div>${d(r.efisiensi)}</div></div>
-        </div>
-
-        <div class="doc-antisipasi"><b>Antisipasi Produksi:</b> ${d(r.antisipasiProduksi)}</div>
-
-        <table class="doc-sign">
-          <thead><tr><th>DIBUAT</th><th>DISETUJUI</th></tr></thead>
-          <tbody><tr><td>${dash(r.dibuat)}</td><td>${dash(r.disetujui)}</td></tr></tbody>
-        </table>
-      </div>`;
+    const { doc } = await buildKomposisiDoc(rec);
+    return docxToKomposisiHtml(doc);
   }
 
-  function openKomposisiView(id) {
-    if (!komposisiOf(id)) { toast('Form tidak ditemukan.', 'err'); return; }
-    modal({
-      title: 'Lihat Form Komposisi',
-      sub: komposisiOf(id).noForm || 'Form komposisi bahan',
-      wide: true,
-      body: komposisiPreviewHTML(id),
-      footer: `<button class="btn" type="button" data-action="close-modal">Tutup</button>
-               <button class="btn" type="button" data-action="komposisi-cetak" data-id="${esc(id)}">${ICON.print} Cetak</button>
-               <button class="btn" type="button" data-action="komposisi-edit" data-id="${esc(id)}">${ICON.edit} Ubah</button>
-               <button class="btn btn-primary" type="button" data-action="komposisi-word" data-id="${esc(id)}">${ICON.down} Unduh Word</button>`
-    });
-  }
-
-  function printKomposisi(id) {
-    const html = komposisiPreviewHTML(id);
-    if (!html) return;
-    let area = el('#print-area');
-    if (!area) {
-      area = document.createElement('div');
-      area.id = 'print-area';
-      document.body.appendChild(area);
+  async function openKomposisiView(id) {
+    const rec = komposisiOf(id);
+    if (!rec) { toast('Form tidak ditemukan.', 'err'); return; }
+    try {
+      const body = await komposisiPreviewHTML(id);
+      modal({
+        title: 'Lihat Form Komposisi',
+        sub: rec.noForm || 'Form komposisi bahan',
+        wide: true,
+        body,
+        footer: `<button class="btn" type="button" data-action="close-modal">Tutup</button>
+                 <button class="btn" type="button" data-action="komposisi-cetak" data-id="${esc(id)}">${ICON.print} Cetak</button>
+                 <button class="btn" type="button" data-action="komposisi-edit" data-id="${esc(id)}">${ICON.edit} Ubah</button>
+                 <button class="btn btn-primary" type="button" data-action="komposisi-word" data-id="${esc(id)}">${ICON.down} Unduh Word</button>`
+      });
+    } catch (err) {
+      console.error('[Komposisi] preview', err);
+      toast('Gagal memuat preview Word.', 'err');
     }
-    area.innerHTML = html;
-    const cleanup = () => { area.innerHTML = ''; };
-    window.addEventListener('afterprint', cleanup, { once: true });
-    window.print();
-    setTimeout(cleanup, 1500);
+  }
+
+  async function printKomposisi(id) {
+    try {
+      const html = await komposisiPreviewHTML(id);
+      if (!html) return;
+      let area = el('#print-area');
+      if (!area) {
+        area = document.createElement('div');
+        area.id = 'print-area';
+        document.body.appendChild(area);
+      }
+      area.innerHTML = html;
+      const cleanup = () => { area.innerHTML = ''; };
+      window.addEventListener('afterprint', cleanup, { once: true });
+      window.print();
+      setTimeout(cleanup, 1500);
+    } catch (err) {
+      console.error('[Komposisi] print', err);
+      toast('Gagal menyiapkan cetakan.', 'err');
+    }
   }
 
   function openKomposisiForm(id) {
@@ -702,18 +658,37 @@
   const wordText = (node) => Array.from(node.getElementsByTagNameNS(WORD_NS, 't'))
     .map((t) => t.textContent || '').join('');
 
+  function appendWordRun(p, text) {
+    const doc = p.ownerDocument;
+    const run = doc.createElementNS(WORD_NS, 'r');
+    const t = doc.createElementNS(WORD_NS, 't');
+    t.textContent = String(text);
+    run.appendChild(t);
+    p.appendChild(run);
+  }
+
+  function appendWordParagraph(node, text) {
+    const p = node.ownerDocument.createElementNS(WORD_NS, 'p');
+    appendWordRun(p, text);
+    node.appendChild(p);
+  }
+
+  const wordParagraphOf = (node) => {
+    const found = Array.from(node.children).find((n) => n.localName === 'p');
+    if (found) return found;
+    const p = node.ownerDocument.createElementNS(WORD_NS, 'p');
+    node.appendChild(p);
+    return p;
+  };
+
   function setWordText(node, text) {
     const ts = node.getElementsByTagNameNS(WORD_NS, 't');
     if (ts.length) {
       ts[0].textContent = String(text);
       for (let i = 1; i < ts.length; i++) ts[i].textContent = '';
-    } else {
-      const run = node.ownerDocument.createElementNS(WORD_NS, 'r');
-      const t = node.ownerDocument.createElementNS(WORD_NS, 't');
-      t.textContent = String(text);
-      run.appendChild(t);
-      node.appendChild(run);
+      return;
     }
+    appendWordRun(wordParagraphOf(node), text);
   }
 
   const findWordParagraph = (doc, needle) => Array.from(doc.getElementsByTagNameNS(WORD_NS, 'p'))
@@ -731,68 +706,158 @@
   function tableRows(tbl) { return Array.from(tbl.getElementsByTagNameNS(WORD_NS, 'tr')); }
   function rowCells(tr) { return Array.from(tr.children).filter((n) => n.localName === 'tc'); }
 
+  const nsKids = (node, name) => node && node.children
+    ? Array.from(node.children).filter((n) => n.localName === name) : [];
+  const nsAttr = (node, name) => node
+    ? (node.getAttribute(name, WORD_NS) || node.getAttribute('w:' + name) || '') : '';
+  const dxaToPx = (v) => Math.round((Number(v) || 0) / 15);
+
+  function wordRunHtml(run) {
+    let inner = '';
+    Array.from(run.children).forEach((child) => {
+      if (child.localName === 't') inner += esc(child.textContent || '');
+      else if (child.localName === 'tab') inner += '\t';
+      else if (child.localName === 'br') inner += '<br>';
+    });
+    const rPr = nsKids(run, 'rPr')[0];
+    if (rPr) {
+      if (nsKids(rPr, 'b').length || nsKids(rPr, 'bCs').length) inner = `<b>${inner}</b>`;
+      if (nsKids(rPr, 'i').length || nsKids(rPr, 'iCs').length) inner = `<i>${inner}</i>`;
+      const sz = nsKids(rPr, 'sz')[0];
+      if (sz) inner = `<span style="font-size:${(Number(nsAttr(sz, 'val')) || 24) / 2}pt">${inner}</span>`;
+    }
+    return inner;
+  }
+
+  function wordParaHtml(p) {
+    let inner = '';
+    Array.from(p.children).forEach((child) => {
+      if (child.localName === 'r') inner += wordRunHtml(child);
+      else if (child.localName === 'hyperlink') {
+        inner += Array.from(child.children).map((n) => n.localName === 'r' ? wordRunHtml(n) : '').join('');
+      } else if (child.localName === 't') inner += esc(child.textContent || '');
+    });
+    const pPr = nsKids(p, 'pPr')[0];
+    const jc = pPr ? nsKids(pPr, 'jc')[0] : null;
+    const align = jc ? nsAttr(jc, 'val') : '';
+    const style = align === 'center' ? 'text-align:center;' : align === 'right' ? 'text-align:right;' : '';
+    return `<p class="word-p"${style ? ` style="${style}"` : ''}>${inner || '&nbsp;'}</p>`;
+  }
+
+  function wordTableHtml(tbl) {
+    const gridNode = nsKids(tbl, 'tblGrid')[0];
+    const widths = nsKids(gridNode, 'gridCol').map((c) => dxaToPx(nsAttr(c, 'w')));
+    const total = widths.reduce((a, b) => a + b, 0);
+    const colgroup = widths.length ? `<colgroup>${widths.map((w) => `<col style="width:${w}px">`).join('')}</colgroup>` : '';
+    const rows = nsKids(tbl, 'tr').map((tr) => {
+      const cells = nsKids(tr, 'tc').map((tc) => {
+        const tcPr = nsKids(tc, 'tcPr')[0];
+        const spanNode = tcPr ? nsKids(tcPr, 'gridSpan')[0] : null;
+        const span = spanNode ? Number(nsAttr(spanNode, 'val')) || 1 : 1;
+        const inner = nsKids(tc, 'p').map(wordParaHtml).join('') || '&nbsp;';
+        return `<td${span > 1 ? ` colspan="${span}"` : ''}>${inner}</td>`;
+      }).join('');
+      return `<tr>${cells}</tr>`;
+    }).join('');
+
+    const tblPr = nsKids(tbl, 'tblPr')[0];
+    const floatPr = tblPr ? nsKids(tblPr, 'tblpPr')[0] : null;
+    let style = total ? `width:${total}px;` : '';
+    if (floatPr) {
+      const x = nsAttr(floatPr, 'tblpX');
+      const y = nsAttr(floatPr, 'tblpY');
+      const hz = nsAttr(floatPr, 'horzAnchor');
+      const left = x ? dxaToPx(x) : (hz === 'margin' ? dxaToPx(737) : 0);
+      const top = y ? dxaToPx(y) : 0;
+      style += `position:absolute;left:${left}px;top:${top}px;background:#fff;z-index:2;`;
+    }
+    return {
+      float: !!floatPr,
+      markup: `<table class="word-tbl${floatPr ? ' word-float' : ''}"${style ? ` style="${style}"` : ''}>${colgroup}<tbody>${rows}</tbody></table>`
+    };
+  }
+
+  function docxToKomposisiHtml(doc) {
+    const body = doc.getElementsByTagNameNS(WORD_NS, 'body')[0];
+    if (!body) return '';
+    const flow = [];
+    const floats = [];
+    Array.from(body.children).forEach((node) => {
+      if (node.localName === 'p') flow.push(wordParaHtml(node));
+      else if (node.localName === 'tbl') {
+        const table = wordTableHtml(node);
+        (table.float ? floats : flow).push(table.markup);
+      }
+    });
+    return `<div class="komposisi-doc word-doc"><div class="word-flow">${flow.join('')}</div>${floats.join('')}</div>`;
+  }
+
+  async function buildKomposisiDoc(record) {
+    if (typeof JSZip === 'undefined' || !window.KOMPOSISI_TEMPLATE_BASE64) {
+      throw new Error('Template Word belum termuat');
+    }
+    const r = normalizeKomposisi(record);
+    const bin = atob(window.KOMPOSISI_TEMPLATE_BASE64);
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    const zip = await JSZip.loadAsync(bytes);
+    const xml = await zip.file('word/document.xml').async('string');
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const tables = Array.from(doc.getElementsByTagNameNS(WORD_NS, 'tbl'));
+
+    let p = findWordParagraph(doc, 'Tanggal');
+    if (p) setWordText(p, `Tanggal      : ${r.tanggal || '-'}     No. FORM : ${r.noForm || '-'}`);
+    p = findWordParagraph(doc, 'No. sampel');
+    if (p) setWordText(p, `No. sampel : ${r.noSampel || '-'}     Customer : ${r.customer || '-'}`);
+    p = findWordParagraph(doc, 'Lebar');
+    if (p) setWordText(p, `Lebar : ${r.lebar || '-'}     Finishing : ${r.finishing || '-'}`);
+    const berat = Number(String(r.beratYard).replace(',', '.')) || 0;
+    const plus = r.beratYard ? (Math.round(berat * 1.03 * 100) / 100) : '-';
+    p = findWordParagraph(doc, 'Berat/Yard');
+    if (p) setWordText(p, `Berat/Yard = ${r.beratYard || '-'} gr/yrd + 3% = ${plus} gr/yrd`);
+    p = findWordParagraph(doc, 'Antisipasi Produksi');
+    if (p) setWordText(p, `Antisipasi Produksi: ${r.antisipasiProduksi || ''}`);
+
+    const comp = findKomposisiTable(doc);
+    if (comp) {
+      tableRows(comp).slice(1).forEach((tr, i) => {
+        const cells = rowCells(tr);
+        if (cells.length < 6) return;
+        const row = r.rows[i];
+        if (row) {
+          setWordText(cells[1], row.material || '');
+          setWordText(cells[2], row.warna || '');
+          setWordText(cells[3], row.jumlahBenang || '');
+          setWordText(cells[4], row.persen || '');
+        }
+        const sf = SPECK_FIELDS[i];
+        if (sf && r.speck[sf.key]) setWordText(cells[5], speckDisplay(sf.key, r.speck[sf.key]));
+      });
+    }
+
+    const eff = tables.find((t) => wordText(t).includes('EFISIENSI'));
+    if (eff) {
+      const cell = rowCells(tableRows(eff)[0])[0];
+      if (cell) {
+        setWordText(cell, 'EFISIENSI');
+        if (r.efisiensi) appendWordRun(wordParagraphOf(cell), r.efisiensi);
+      }
+    }
+
+    const sign = tables.find((t) => wordText(t).includes('DIBUAT'));
+    if (sign && tableRows(sign).length > 1) {
+      const cells = rowCells(tableRows(sign)[1]);
+      if (cells[0] && r.dibuat) setWordText(cells[0], r.dibuat);
+      if (cells[1] && r.disetujui) setWordText(cells[1], r.disetujui);
+    }
+
+    return { doc, zip, r };
+  }
+
   async function generateKomposisiWord(id) {
     const record = komposisiOf(id);
     if (!record) { toast('Form tidak ditemukan.', 'err'); return; }
-    if (typeof JSZip === 'undefined' || !window.KOMPOSISI_TEMPLATE_BASE64) {
-      toast('Template Word belum termuat.', 'err'); return;
-    }
     try {
-      const r = normalizeKomposisi(record);
-      const bin = atob(window.KOMPOSISI_TEMPLATE_BASE64);
-      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-      const zip = await JSZip.loadAsync(bytes);
-      const xml = await zip.file('word/document.xml').async('string');
-      const doc = new DOMParser().parseFromString(xml, 'application/xml');
-      const tables = Array.from(doc.getElementsByTagNameNS(WORD_NS, 'tbl'));
-
-      let p = findWordParagraph(doc, 'Tanggal');
-      if (p) setWordText(p, `Tanggal      : ${r.tanggal || '-'}     No. FORM : ${r.noForm || '-'}`);
-      p = findWordParagraph(doc, 'No. sampel');
-      if (p) setWordText(p, `No. sampel : ${r.noSampel || '-'}     Customer : ${r.customer || '-'}`);
-      p = findWordParagraph(doc, 'Lebar');
-      if (p) setWordText(p, `Lebar : ${r.lebar || '-'}     Finishing : ${r.finishing || '-'}`);
-      const berat = Number(String(r.beratYard).replace(',', '.')) || 0;
-      const plus = r.beratYard ? (Math.round(berat * 1.03 * 100) / 100) : '-';
-      p = findWordParagraph(doc, 'Berat/Yard');
-      if (p) setWordText(p, `Berat/Yard = ${r.beratYard || '-'} gr/yrd + 3% = ${plus} gr/yrd`);
-      p = findWordParagraph(doc, 'Antisipasi Produksi');
-      if (p) setWordText(p, `Antisipasi Produksi: ${r.antisipasiProduksi || ''}`);
-
-      const comp = findKomposisiTable(doc);
-      if (comp) {
-        tableRows(comp).slice(1).forEach((tr, i) => {
-          const cells = rowCells(tr);
-          if (cells.length < 6) return;
-          const row = r.rows[i];
-          if (row) {
-            setWordText(cells[1], row.material || '');
-            setWordText(cells[2], row.warna || '');
-            setWordText(cells[3], row.jumlahBenang || '');
-            setWordText(cells[4], row.persen || '');
-          }
-          const sf = SPECK_FIELDS[i];
-          if (sf && r.speck[sf.key]) setWordText(cells[5], speckDisplay(sf.key, r.speck[sf.key]));
-        });
-      }
-
-      const eff = tables.find((t) => {
-        const rows = tableRows(t);
-        return rows.length === 2 && rows.every((tr) => rowCells(tr).length === 2) &&
-          !wordText(t).includes('DIBUAT') && !wordText(t).includes('Golongan');
-      });
-      if (eff && r.efisiensi) {
-        const cell = rowCells(tableRows(eff)[0])[0];
-        if (cell) setWordText(cell, r.efisiensi);
-      }
-
-      const sign = tables.find((t) => wordText(t).includes('DIBUAT'));
-      if (sign && tableRows(sign).length > 1) {
-        const cells = rowCells(tableRows(sign)[1]);
-        if (cells[0] && r.dibuat) setWordText(cells[0], r.dibuat);
-        if (cells[1] && r.disetujui) setWordText(cells[1], r.disetujui);
-      }
-
+      const { doc, zip, r } = await buildKomposisiDoc(record);
       zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
       const blob = await zip.generateAsync({
         type: 'blob',
@@ -866,12 +931,8 @@
       }
 
       const tables = Array.from(doc.getElementsByTagNameNS(WORD_NS, 'tbl'));
-      const eff = tables.find((t) => {
-        const rows = tableRows(t);
-        return rows.length === 2 && rows.every((tr) => rowCells(tr).length === 2) &&
-          !wordText(t).includes('DIBUAT') && !wordText(t).includes('Golongan');
-      });
-      if (eff) r.efisiensi = wordText(rowCells(tableRows(eff)[0])[0]).trim();
+      const eff = tables.find((t) => wordText(t).includes('EFISIENSI'));
+      if (eff) r.efisiensi = wordText(rowCells(tableRows(eff)[0])[0]).replace('EFISIENSI', '').trim();
       const sign = tables.find((t) => wordText(t).includes('DIBUAT'));
       if (sign && tableRows(sign).length > 1) {
         const cells = rowCells(tableRows(sign)[1]);
