@@ -1,0 +1,6 @@
+# File sistem / sementara
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.log

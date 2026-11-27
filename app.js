@@ -1,0 +1,1054 @@
+/* ============================================================
+   Pangkalan Data Teknik Produksi — aplikasi tanpa build step
+   Data disimpan di localStorage browser + ekspor/impor JSON.
+   ============================================================ */
+(() => {
+  'use strict';
+
+  const DB_KEY = 'teknik_produksi_db_v1';
+  const THEME_KEY = 'teknik_produksi_theme';
+  const PAGE_SIZE = 10;
+
+  const el = (sel, root = document) => root.querySelector(sel);
+  const els = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+  const uid = () => {
+    try { if (crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (_) { /* file:// fallback */ }
+    return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
+  };
+  const todayISO = () => new Date().toISOString().slice(0, 10);
+  const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const nowISO = () => new Date().toISOString();
+  const fmtDate = (v) => {
+    if (!v) return '-';
+    const d = new Date(String(v) + 'T00:00:00');
+    return isNaN(d) ? esc(v) : d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+  const fmtMoney = (v) => v === null || v === undefined || v === '' ? '-' :
+    'Rp ' + Number(v).toLocaleString('id-ID');
+  const relTime = (iso) => {
+    const diff = Math.max(0, Date.now() - new Date(iso).getTime());
+    const min = Math.floor(diff / 60000);
+    if (min < 1) return 'baru saja';
+    if (min < 60) return min + ' menit lalu';
+    const jam = Math.floor(min / 60);
+    if (jam < 24) return jam + ' jam lalu';
+    const hari = Math.floor(jam / 24);
+    if (hari < 30) return hari + ' hari lalu';
+    return fmtDate(String(iso).slice(0, 10));
+  };
+  const daysUntil = (iso) => {
+    if (!iso) return null;
+    const target = new Date(String(iso) + 'T00:00:00');
+    return Math.ceil((target - new Date(todayISO() + 'T00:00:00')) / 86400000);
+  };
+
+  const ICON = {
+    machine: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87M12 2v2M12 20v2M4.9 4.9l1.4 1.4"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>',
+    wrench: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.3-3.3a6 6 0 0 1-7.9 7.9l-6.4 6.4a2.1 2.1 0 0 1-3-3l6.4-6.4a6 6 0 0 1 7.9-7.9Z"/></svg>',
+    box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg>',
+    up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9m0 0 4 4m-4-4-4 4M4 5h16"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg>'
+  };
+
+  const TONES = {
+    'Ready': 'ok', 'Standby': 'info', 'Perawatan': 'warn', 'Rusak': 'bad',
+    'Selesai': 'ok', 'Proses': 'info', 'Terjadwal': 'warn', 'Dibatalkan': 'bad',
+    'Preventif': 'info', 'Korektif': 'warn', 'Inspeksi': 'accent', 'Kalibrasi': 'purple'
+  };
+  const badge = (value) => `<span class="badge ${TONES[value] || ''}">${esc(value || '-')}</span>`;
+
+  /* ---------- Database ---------- */
+  const blankDB = () => ({
+    version: 1,
+    machines: [], maintenances: [], processes: [], routings: [], bom: [], quality: [],
+    activity: []
+  });
+
+  function seedDB() {
+    const db = blankDB();
+    db.machines = [
+      { id: 'm1', code: 'MCH-001', name: 'Mesin Potong CNC', category: 'Cutting', line: 'Line 1', location: 'Area A-1', year: 2019, capacity: 120, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-21), nextService: addDays(12), spec: 'Kapasitas 120 unit/jam, presisi ±0,2 mm', note: 'Rutin cek mata pisau.' },
+      { id: 'm2', code: 'MCH-002', name: 'Mesin Printing Flexo', category: 'Printing', line: 'Line 1', location: 'Area A-2', year: 2021, capacity: 90, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-9), nextService: addDays(25), spec: '4 warna, lebar cetak 1200 mm', note: '' },
+      { id: 'm3', code: 'MCH-003', name: 'Mesin Jahit Industri', category: 'Sewing', line: 'Line 2', location: 'Area B-1', year: 2018, capacity: 65, capacityUnit: 'unit/jam', status: 'Perawatan', lastService: addDays(-3), nextService: addDays(5), spec: 'Kecepatan 3000 stitch/menit', note: 'Servis bearing utama.' },
+      { id: 'm4', code: 'MCH-004', name: 'Conveyor Assembly', category: 'Assembly', line: 'Line 2', location: 'Area B-2', year: 2020, capacity: 150, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-35), nextService: addDays(-4), spec: 'Panjang 12 m, kecepatan 8 m/menit', note: 'Jadwal service terlewat.' },
+      { id: 'm5', code: 'MCH-005', name: 'Mesin Potong Laser', category: 'Cutting', line: 'Line 3', location: 'Area C-1', year: 2022, capacity: 80, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-14), nextService: addDays(40), spec: 'Daya 1500 W, ketebalan maks 10 mm', note: '' },
+      { id: 'm6', code: 'MCH-006', name: 'Mesin Quality Check', category: 'Inspection', line: 'Line 3', location: 'Area C-2', year: 2023, capacity: 100, capacityUnit: 'unit/jam', status: 'Standby', lastService: addDays(-30), nextService: addDays(60), spec: 'Kamera inspeksi 12 MP + timbangan digital', note: 'Standby menunggu kalibrasi.' },
+      { id: 'm7', code: 'MCH-007', name: 'Mesin Kemasan Otomatis', category: 'Packaging', line: 'Line 4', location: 'Area D-1', year: 2017, capacity: 110, capacityUnit: 'unit/jam', status: 'Perawatan', lastService: addDays(-2), nextService: addDays(8), spec: 'Sealing otomatis, 5 format kemasan', note: 'Motor conveyor diganti.' },
+      { id: 'm8', code: 'MCH-008', name: 'Mesin Label Stiker', category: 'Packaging', line: 'Line 4', location: 'Area D-2', year: 2020, capacity: 130, capacityUnit: 'unit/jam', status: 'Rusak', lastService: addDays(-60), nextService: addDays(2), spec: 'Label roll 76 mm, kecepatan 130/menit', note: 'Menunggu spare part sensor.' }
+    ];
+    db.processes = [
+      { id: 'p1', code: 'PRC-01', name: 'Pemotongan Bahan', workstation: 'WS-Cutting', cycleMin: 12, sequence: 1, responsible: 'Bagian Cutting', description: 'Potong bahan sesuai ukuran work order.' },
+      { id: 'p2', code: 'PRC-02', name: 'Pencetakan', workstation: 'WS-Print', cycleMin: 18, sequence: 2, responsible: 'Bagian Printing', description: 'Cetak desain dan identitas produk.' },
+      { id: 'p3', code: 'PRC-03', name: 'Penjahitan', workstation: 'WS-Sewing', cycleMin: 25, sequence: 3, responsible: 'Bagian Sewing', description: 'Jahit dan satukan komponen.' },
+      { id: 'p4', code: 'PRC-04', name: 'Assembly', workstation: 'WS-Assembly', cycleMin: 20, sequence: 4, responsible: 'Bagian Assembly', description: 'Rakit komponen menjadi produk akhir.' },
+      { id: 'p5', code: 'PRC-05', name: 'Quality Check', workstation: 'WS-QC', cycleMin: 8, sequence: 5, responsible: 'Bagian QC', description: 'Cek dimensi, warna, dan fungsi.' },
+      { id: 'p6', code: 'PRC-06', name: 'Finishing', workstation: 'WS-Finish', cycleMin: 10, sequence: 6, responsible: 'Bagian Finishing', description: 'Bersihkan dan rapikan hasil produksi.' },
+      { id: 'p7', code: 'PRC-07', name: 'Pelabelan', workstation: 'WS-Label', cycleMin: 6, sequence: 7, responsible: 'Bagian Pack', description: 'Tempel label identitas produk.' },
+      { id: 'p8', code: 'PRC-08', name: 'Pengemasan', workstation: 'WS-Pack', cycleMin: 9, sequence: 8, responsible: 'Bagian Pack', description: 'Kemas produk sesuai standar.' }
+    ];
+    db.maintenances = [
+      { id: 'mt1', machineId: 'm3', date: addDays(-3), type: 'Korektif', technician: 'Pak Slamet', cost: 850000, status: 'Proses', description: 'Bearing utama aus, sedang diganti.' },
+      { id: 'mt2', machineId: 'm7', date: addDays(-2), type: 'Preventif', technician: 'Pak Rizal', cost: 420000, status: 'Proses', description: 'Servis motor conveyor dan belt.' },
+      { id: 'mt3', machineId: 'm8', date: addDays(-1), type: 'Korektif', technician: 'Pak Dudung', cost: 1250000, status: 'Terjadwal', description: 'Menunggu sensor foto elektrik.' },
+      { id: 'mt4', machineId: 'm4', date: addDays(-4), type: 'Preventif', technician: 'Pak Slamet', cost: 300000, status: 'Terjadwal', description: 'Pengecekan rol dan pelumasan.' },
+      { id: 'mt5', machineId: 'm1', date: addDays(-21), type: 'Inspeksi', technician: 'Pak Rizal', cost: 150000, status: 'Selesai', description: 'Inspeksi mata pisau dan kalibrasi.' },
+      { id: 'mt6', machineId: 'm2', date: addDays(-9), type: 'Kalibrasi', technician: 'Ibu Nia', cost: 250000, status: 'Selesai', description: 'Kalibrasi warna dan roller cetak.' },
+      { id: 'mt7', machineId: 'm5', date: addDays(-14), type: 'Preventif', technician: 'Pak Dudung', cost: 500000, status: 'Selesai', description: 'Service rutin head laser.' },
+      { id: 'mt8', machineId: 'm6', date: addDays(3), type: 'Kalibrasi', technician: 'Ibu Nia', cost: 200000, status: 'Terjadwal', description: 'Kalibrasi kamera inspeksi.' }
+    ];
+    db.routings = [
+      { id: 'r1', productCode: 'PD-001', productName: 'Tas Kanvas A4', step: 1, processId: 'p1', note: 'Potong kanvas sesuai pola.' },
+      { id: 'r2', productCode: 'PD-001', productName: 'Tas Kanvas A4', step: 2, processId: 'p2', note: 'Cetak logo di panel depan.' },
+      { id: 'r3', productCode: 'PD-001', productName: 'Tas Kanvas A4', step: 3, processId: 'p3', note: '' },
+      { id: 'r4', productCode: 'PD-001', productName: 'Tas Kanvas A4', step: 4, processId: 'p5', note: 'QC sebelum finishing.' },
+      { id: 'r5', productCode: 'PD-001', productName: 'Tas Kanvas A4', step: 5, processId: 'p8', note: '' },
+      { id: 'r6', productCode: 'PD-002', productName: 'Dompet Lipat', step: 1, processId: 'p1', note: '' },
+      { id: 'r7', productCode: 'PD-002', productName: 'Dompet Lipat', step: 2, processId: 'p3', note: 'Jahit pinggiran doble stitch.' },
+      { id: 'r8', productCode: 'PD-002', productName: 'Dompet Lipat', step: 3, processId: 'p6', note: '' },
+      { id: 'r9', productCode: 'PD-002', productName: 'Dompet Lipat', step: 4, processId: 'p7', note: '' },
+      { id: 'r10', productCode: 'PD-002', productName: 'Dompet Lipat', step: 5, processId: 'p8', note: 'Kemas 12 pcs per karton.' }
+    ];
+    db.bom = [
+      { id: 'b1', productCode: 'PD-001', productName: 'Tas Kanvas A4', materialCode: 'MT-101', materialName: 'Kanvas 12 oz', qty: 0.6, unit: 'meter', note: 'Bahan utama' },
+      { id: 'b2', productCode: 'PD-001', productName: 'Tas Kanvas A4', materialCode: 'MT-102', materialName: 'Tali PP 2 cm', qty: 1.2, unit: 'meter', note: '' },
+      { id: 'b3', productCode: 'PD-001', productName: 'Tas Kanvas A4', materialCode: 'MT-103', materialName: 'Ritsleting 35 cm', qty: 1, unit: 'pcs', note: '' },
+      { id: 'b4', productCode: 'PD-001', productName: 'Tas Kanvas A4', materialCode: 'MT-104', materialName: 'Label kain', qty: 1, unit: 'pcs', note: '' },
+      { id: 'b5', productCode: 'PD-002', productName: 'Dompet Lipat', materialCode: 'MT-105', materialName: 'Kanvas 8 oz', qty: 0.25, unit: 'meter', note: '' },
+      { id: 'b6', productCode: 'PD-002', productName: 'Dompet Lipat', materialCode: 'MT-103', materialName: 'Ritsleting 20 cm', qty: 1, unit: 'pcs', note: '' },
+      { id: 'b7', productCode: 'PD-002', productName: 'Dompet Lipat', materialCode: 'MT-106', materialName: 'Kancing magnet', qty: 2, unit: 'pcs', note: '' },
+      { id: 'b8', productCode: 'PD-002', productName: 'Dompet Lipat', materialCode: 'MT-104', materialName: 'Label kain', qty: 1, unit: 'pcs', note: '' }
+    ];
+    db.quality = [
+      { id: 'q1', productCode: 'PD-001', parameter: 'Lebar tas', target: 32, min: 31.5, max: 32.5, unit: 'cm', method: 'Penggaris / mistar', note: 'Diukur saat QC' },
+      { id: 'q2', productCode: 'PD-001', parameter: 'Tinggi tas', target: 40, min: 39.5, max: 40.5, unit: 'cm', method: 'Penggaris / mistar', note: '' },
+      { id: 'q3', productCode: 'PD-001', parameter: 'Kekuatan jahitan', target: 60, min: 50, max: null, unit: 'N', method: 'Tensile test', note: 'Minimal 50 N' },
+      { id: 'q4', productCode: 'PD-001', parameter: 'Warna cetak', target: 4, min: 3.5, max: 4.5, unit: 'ΔE', method: 'Colorimeter', note: 'Sesuai master sample' },
+      { id: 'q5', productCode: 'PD-002', parameter: 'Lebar dompet', target: 19, min: 18.7, max: 19.3, unit: 'cm', method: 'Jangka sorong', note: '' },
+      { id: 'q6', productCode: 'PD-002', parameter: 'Tinggi dompet', target: 10, min: 9.8, max: 10.2, unit: 'cm', method: 'Jangka sorong', note: '' },
+      { id: 'q7', productCode: 'PD-002', parameter: 'Jumlah jahitan', target: 8, min: 7, max: 9, unit: 'stitch/cm', method: 'Hitung manual', note: '' },
+      { id: 'q8', productCode: 'PD-002', parameter: 'Berat produk', target: 180, min: 170, max: 190, unit: 'gram', method: 'Timbangan digital', note: '' }
+    ];
+    db.activity = [
+      { id: 'a1', at: nowISO(), text: 'Data contoh teknik produksi dimuat.' },
+      { id: 'a2', at: addDays(-1) + 'T08:15:00', text: 'Perawatan MCH-008 dijadwalkan.' },
+      { id: 'a3', at: addDays(-2) + 'T14:40:00', text: 'Perawatan MCH-007 mulai dikerjakan.' },
+      { id: 'a4', at: addDays(-3) + 'T09:05:00', text: 'Perawatan MCH-003 mulai dikerjakan.' }
+    ];
+    return db;
+  }
+
+  function loadDB() {
+    try {
+      const raw = localStorage.getItem(DB_KEY);
+      if (!raw) return seedDB();
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return seedDB();
+      const fresh = blankDB();
+      Object.keys(fresh).forEach((k) => {
+        if (Array.isArray(parsed[k])) fresh[k] = parsed[k];
+      });
+      return fresh;
+    } catch (_) {
+      return seedDB();
+    }
+  }
+
+  let db = loadDB();
+
+  function saveDB() {
+    try {
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+    } catch (err) {
+      toast('Gagal menyimpan: penyimpanan browser penuh.', 'err');
+      console.error('[TeknikProduksi] saveDB', err);
+    }
+    updateSidebarCounts();
+  }
+
+  function logActivity(text) {
+    db.activity.unshift({ id: uid(), at: nowISO(), text });
+    db.activity = db.activity.slice(0, 60);
+  }
+
+  /* ---------- Schema ---------- */
+  const MACHINE_OPTIONS = {
+    collection: 'machines', value: 'id',
+    label: (r) => `${r.code} — ${r.name}`
+  };
+
+  const SCHEMAS = {
+    mesin: {
+      title: 'Data Mesin', eyebrow: 'MASTER DATA', singular: 'Mesin',
+      desc: 'Daftar mesin, spesifikasi, kapasitas, dan status operasional.',
+      collection: 'machines', defaultSort: { key: 'code', dir: 'asc' },
+      filters: [
+        { key: 'status', label: 'Semua status', options: ['Ready', 'Standby', 'Perawatan', 'Rusak'] },
+        { key: 'line', label: 'Semua line', from: 'mesin', fromKey: 'line' }
+      ],
+      columns: [
+        { key: 'code', label: 'Kode', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+        { key: 'name', label: 'Nama Mesin', primary: true, render: (r) => `<span class="cell-title">${esc(r.name)}</span><span class="cell-sub">${esc(r.category || '-')} · ${esc(r.location || '-')}</span>` },
+        { key: 'line', label: 'Line', render: (r) => esc(r.line || '-') },
+        { key: 'status', label: 'Status', render: (r) => badge(r.status) },
+        { key: 'capacity', label: 'Kapasitas', right: true, value: (r) => Number(r.capacity) || 0, render: (r) => `${esc(r.capacity ?? '-')} <span class="muted tiny">${esc(r.capacityUnit || '')}</span>` },
+        { key: 'nextService', label: 'Service Next', value: (r) => r.nextService || '', render: (r) => serviceCell(r.nextService) }
+      ],
+      fields: [
+        { key: 'code', label: 'Kode Mesin', required: true, placeholder: 'MCH-001', hint: 'Identifier unik mesin' },
+        { key: 'name', label: 'Nama Mesin', required: true, placeholder: 'Contoh: Mesin Potong CNC' },
+        { key: 'category', label: 'Jenis / Kategori', type: 'select', options: ['Cutting', 'Printing', 'Sewing', 'Assembly', 'Inspection', 'Finishing', 'Packaging', 'Lainnya'] },
+        { key: 'line', label: 'Line Produksi', placeholder: 'Line 1' },
+        { key: 'location', label: 'Lokasi', placeholder: 'Area A-1' },
+        { key: 'year', label: 'Tahun', type: 'number', placeholder: '2024' },
+        { key: 'capacity', label: 'Kapasitas', type: 'number', placeholder: '120' },
+        { key: 'capacityUnit', label: 'Satuan Kapasitas', placeholder: 'unit/jam' },
+        { key: 'status', label: 'Status', type: 'select', options: ['Ready', 'Standby', 'Perawatan', 'Rusak'], default: 'Ready' },
+        { key: 'lastService', label: 'Service Terakhir', type: 'date' },
+        { key: 'nextService', label: 'Rencana Service', type: 'date' },
+        { key: 'spec', label: 'Spesifikasi Teknis', type: 'textarea', span: 2, placeholder: 'Daya, ukuran, presisi, dan spesifikasi penting lainnya' },
+        { key: 'note', label: 'Catatan', type: 'textarea', span: 2, placeholder: 'Catatan kondisi mesin (opsional)' }
+      ]
+    },
+
+    perawatan: {
+      title: 'Riwayat Perawatan', eyebrow: 'MASTER DATA', singular: 'Perawatan',
+      desc: 'Catatan servis, perbaikan, kalibrasi, dan biaya per mesin.',
+      collection: 'maintenances', defaultSort: { key: 'date', dir: 'desc' },
+      filters: [
+        { key: 'status', label: 'Semua status', options: ['Terjadwal', 'Proses', 'Selesai', 'Dibatalkan'] },
+        { key: 'type', label: 'Semua jenis', options: ['Preventif', 'Korektif', 'Inspeksi', 'Kalibrasi'] },
+        { key: 'machineId', label: 'Semua mesin', optionsFrom: MACHINE_OPTIONS }
+      ],
+      columns: [
+        { key: 'date', label: 'Tanggal', value: (r) => r.date || '', render: (r) => `<span class="mono">${fmtDate(r.date)}</span>` },
+        { key: 'machineId', label: 'Mesin', primary: true, value: (r) => machineLabel(r.machineId), render: (r) => `<span class="cell-title">${esc(machineLabel(r.machineId))}</span><span class="cell-sub">${esc((machineOf(r.machineId) || {}).line || '-')}</span>` },
+        { key: 'type', label: 'Jenis', render: (r) => badge(r.type) },
+        { key: 'technician', label: 'Teknisi', render: (r) => esc(r.technician || '-') },
+        { key: 'cost', label: 'Biaya', right: true, value: (r) => Number(r.cost) || 0, render: (r) => fmtMoney(r.cost) },
+        { key: 'status', label: 'Status', render: (r) => badge(r.status) },
+        { key: 'description', label: 'Keterangan', render: (r) => `<span title="${esc(r.description || '')}">${esc((r.description || '-').slice(0, 42))}${(r.description || '').length > 42 ? '…' : ''}</span>` }
+      ],
+      fields: [
+        { key: 'machineId', label: 'Mesin', type: 'select', required: true, optionsFrom: MACHINE_OPTIONS },
+        { key: 'date', label: 'Tanggal', type: 'date', required: true, default: 'today' },
+        { key: 'type', label: 'Jenis Perawatan', type: 'select', options: ['Preventif', 'Korektif', 'Inspeksi', 'Kalibrasi'], default: 'Preventif' },
+        { key: 'status', label: 'Status', type: 'select', options: ['Terjadwal', 'Proses', 'Selesai', 'Dibatalkan'], default: 'Terjadwal' },
+        { key: 'technician', label: 'Teknisi', placeholder: 'Nama teknisi' },
+        { key: 'cost', label: 'Biaya (Rp)', type: 'number', placeholder: '0' },
+        { key: 'description', label: 'Keterangan Pekerjaan', type: 'textarea', span: 2, placeholder: 'Jelaskan pekerjaan dan kondisi mesin' }
+      ]
+    },
+
+    proses: {
+      title: 'Data Proses', eyebrow: 'TEKNIK PRODUKSI', singular: 'Proses',
+      desc: 'Master tahapan proses produksi beserta workstation dan waktu siklus.',
+      collection: 'processes', defaultSort: { key: 'sequence', dir: 'asc' },
+      filters: [
+        { key: 'workstation', label: 'Semua workstation', from: 'proses', fromKey: 'workstation' }
+      ],
+      columns: [
+        { key: 'code', label: 'Kode', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+        { key: 'name', label: 'Nama Proses', primary: true, render: (r) => `<span class="cell-title">${esc(r.name)}</span><span class="cell-sub">${esc(r.description || '')}</span>` },
+        { key: 'workstation', label: 'Workstation', render: (r) => esc(r.workstation || '-') },
+        { key: 'sequence', label: 'Urutan', center: true, value: (r) => Number(r.sequence) || 0, render: (r) => `<span class="badge plain">${esc(r.sequence ?? '-')}</span>` },
+        { key: 'cycleMin', label: 'Waktu Siklus', right: true, value: (r) => Number(r.cycleMin) || 0, render: (r) => `${esc(r.cycleMin ?? '-')} <span class="muted tiny">menit</span>` },
+        { key: 'responsible', label: 'Penanggung Jawab', render: (r) => esc(r.responsible || '-') }
+      ],
+      fields: [
+        { key: 'code', label: 'Kode Proses', required: true, placeholder: 'PRC-09' },
+        { key: 'name', label: 'Nama Proses', required: true, placeholder: 'Contoh: Finishing Akhir' },
+        { key: 'workstation', label: 'Workstation', placeholder: 'WS-Finish' },
+        { key: 'sequence', label: 'No. Urut', type: 'number', placeholder: '9' },
+        { key: 'cycleMin', label: 'Waktu Siklus (menit)', type: 'number', placeholder: '10' },
+        { key: 'responsible', label: 'Penanggung Jawab', placeholder: 'Bagian / unit' },
+        { key: 'description', label: 'Deskripsi Proses', type: 'textarea', span: 2, placeholder: 'Uraikan aktivitas pada tahap ini' }
+      ]
+    },
+
+    routing: {
+      title: 'Routing Produksi', eyebrow: 'TEKNIK PRODUKSI', singular: 'Routing',
+      desc: 'Urutan proses yang dilalui setiap produk dari awal hingga pengemasan.',
+      collection: 'routings', defaultSort: { key: 'productCode', dir: 'asc' },
+      filters: [
+        { key: 'productCode', label: 'Semua produk', from: 'routing', fromKey: 'productCode' },
+        { key: 'processId', label: 'Semua proses', optionsFrom: { collection: 'processes', value: 'id', label: (r) => `${r.code} — ${r.name}` } }
+      ],
+      columns: [
+        { key: 'productCode', label: 'Kode Produk', value: (r) => r.productCode || '', render: (r) => `<span class="mono">${esc(r.productCode)}</span>` },
+        { key: 'productName', label: 'Nama Produk', primary: true, render: (r) => `<span class="cell-title">${esc(r.productName)}</span><span class="cell-sub">${esc(r.note || 'Langkah routing produksi')}</span>` },
+        { key: 'step', label: 'Langkah', center: true, value: (r) => Number(r.step) || 0, render: (r) => `<span class="badge accent plain">${esc(r.step ?? '-')}</span>` },
+        { key: 'processId', label: 'Proses', value: (r) => processLabel(r.processId), render: (r) => `<span class="cell-title">${esc(processLabel(r.processId))}</span><span class="cell-sub">${esc((processOf(r.processId) || {}).workstation || '-')}</span>` },
+        { key: 'cycle', label: 'Siklus', right: true, value: (r) => Number((processOf(r.processId) || {}).cycleMin) || 0, render: (r) => `${esc((processOf(r.processId) || {}).cycleMin ?? '-')} <span class="muted tiny">menit</span>` },
+        { key: 'note', label: 'Catatan', render: (r) => esc(r.note || '-') }
+      ],
+      fields: [
+        { key: 'productCode', label: 'Kode Produk', required: true, placeholder: 'PD-003' },
+        { key: 'productName', label: 'Nama Produk', required: true, placeholder: 'Nama produk akhir' },
+        { key: 'step', label: 'No. Langkah', type: 'number', required: true, placeholder: '1' },
+        { key: 'processId', label: 'Proses', type: 'select', required: true, optionsFrom: { collection: 'processes', value: 'id', label: (r) => `${r.code} — ${r.name}` } },
+        { key: 'note', label: 'Catatan Langkah', type: 'textarea', span: 2, placeholder: 'Instruksi khusus pada langkah ini (opsional)' }
+      ]
+    },
+
+    bom: {
+      title: 'BOM Material', eyebrow: 'TEKNIK PRODUKSI', singular: 'BOM',
+      desc: 'Bill of materials: kebutuhan bahan per unit produk.',
+      collection: 'bom', defaultSort: { key: 'productCode', dir: 'asc' },
+      filters: [
+        { key: 'productCode', label: 'Semua produk', from: 'bom', fromKey: 'productCode' }
+      ],
+      columns: [
+        { key: 'productCode', label: 'Kode Produk', value: (r) => r.productCode || '', render: (r) => `<span class="mono">${esc(r.productCode)}</span>` },
+        { key: 'productName', label: 'Nama Produk', primary: true, render: (r) => `<span class="cell-title">${esc(r.productName)}</span>` },
+        { key: 'materialCode', label: 'Kode Material', render: (r) => `<span class="mono">${esc(r.materialCode)}</span>` },
+        { key: 'materialName', label: 'Nama Material', render: (r) => `<span class="cell-title">${esc(r.materialName)}</span><span class="cell-sub">${esc(r.note || '')}</span>` },
+        { key: 'qty', label: 'Qty / Unit', right: true, value: (r) => Number(r.qty) || 0, render: (r) => `${esc(r.qty ?? '-')} <span class="muted tiny">${esc(r.unit || '')}</span>` }
+      ],
+      fields: [
+        { key: 'productCode', label: 'Kode Produk', required: true, placeholder: 'PD-001' },
+        { key: 'productName', label: 'Nama Produk', required: true, placeholder: 'Nama produk akhir' },
+        { key: 'materialCode', label: 'Kode Material', required: true, placeholder: 'MT-101' },
+        { key: 'materialName', label: 'Nama Material', required: true, placeholder: 'Contoh: Kanvas 12 oz' },
+        { key: 'qty', label: 'Qty per Unit', type: 'number', required: true, placeholder: '0.6' },
+        { key: 'unit', label: 'Satuan', placeholder: 'meter / pcs / kg' },
+        { key: 'note', label: 'Catatan', type: 'textarea', span: 2, placeholder: 'Keterangan material (opsional)' }
+      ]
+    },
+
+    kualitas: {
+      title: 'Parameter Kualitas', eyebrow: 'TEKNIK PRODUKSI', singular: 'Parameter',
+      desc: 'Spesifikasi teknis, toleransi, dan metode pengukuran kualitas produk.',
+      collection: 'quality', defaultSort: { key: 'productCode', dir: 'asc' },
+      filters: [
+        { key: 'productCode', label: 'Semua produk', from: 'kualitas', fromKey: 'productCode' }
+      ],
+      columns: [
+        { key: 'productCode', label: 'Kode Produk', value: (r) => r.productCode || '', render: (r) => `<span class="mono">${esc(r.productCode)}</span>` },
+        { key: 'parameter', label: 'Parameter', primary: true, render: (r) => `<span class="cell-title">${esc(r.parameter)}</span><span class="cell-sub">${esc(r.note || '')}</span>` },
+        { key: 'target', label: 'Target', right: true, value: (r) => Number(r.target) || 0, render: (r) => `${esc(r.target ?? '-')} <span class="muted tiny">${esc(r.unit || '')}</span>` },
+        { key: 'toleransi', label: 'Toleransi', right: true, value: (r) => Number(r.min) || 0, render: (r) => `<span class="mono">${esc(r.min ?? '–')} – ${esc(r.max ?? '–')}</span>` },
+        { key: 'method', label: 'Metode Ukur', render: (r) => esc(r.method || '-') }
+      ],
+      fields: [
+        { key: 'productCode', label: 'Kode Produk', required: true, placeholder: 'PD-001' },
+        { key: 'parameter', label: 'Nama Parameter', required: true, placeholder: 'Contoh: Lebar tas' },
+        { key: 'target', label: 'Nilai Target', type: 'number', placeholder: '32' },
+        { key: 'unit', label: 'Satuan', placeholder: 'cm / gram / N' },
+        { key: 'min', label: 'Batas Minimum', type: 'number', placeholder: '31.5' },
+        { key: 'max', label: 'Batas Maksimum', type: 'number', placeholder: '32.5' },
+        { key: 'method', label: 'Metode Pengukuran', placeholder: 'Jangka sorong, timbangan, dll.' },
+        { key: 'note', label: 'Catatan', type: 'textarea', span: 2, placeholder: 'Keterangan tambahan (opsional)' }
+      ]
+    }
+  };
+
+  const MODULE_ORDER = ['mesin', 'perawatan', 'proses', 'routing', 'bom', 'kualitas'];
+
+  const state = {
+    module: 'dashboard',
+    search: '',
+    filters: {},
+    sort: { key: null, dir: 'asc' },
+    page: 1
+  };
+
+  /* ---------- Lookups ---------- */
+  const machineOf = (id) => db.machines.find((m) => m.id === id) || null;
+  const processOf = (id) => db.processes.find((p) => p.id === id) || null;
+  const machineLabel = (id) => { const m = machineOf(id); return m ? `${m.code} — ${m.name}` : 'Mesin tidak ditemukan'; };
+  const processLabel = (id) => { const p = processOf(id); return p ? `${p.code} — ${p.name}` : 'Proses tidak ditemukan'; };
+  const uniqueProducts = (code) => {
+    const codes = new Set();
+    ['routings', 'bom', 'quality'].forEach((k) => db[k].forEach((r) => { if (r.productCode) codes.add(r.productCode); }));
+    return code ? Array.from(codes).filter((c) => c === code) : Array.from(codes).sort();
+  };
+  const serviceCell = (date) => {
+    if (!date) return '<span class="muted">-</span>';
+    const s = daysUntil(date);
+    if (s === null) return '-';
+    if (s < 0) return `<span class="badge bad plain">${fmtDate(date)} · telat ${Math.abs(s)}h</span>`;
+    if (s <= 14) return `<span class="badge warn plain">${fmtDate(date)} · ${s}h</span>`;
+    return `<span class="mono">${fmtDate(date)}</span>`;
+  };
+
+  /* ---------- Toast ---------- */
+  function toast(message, type = 'info') {
+    const root = el('#toast-root');
+    if (!root) return;
+    const icon = { ok: '✓', warn: '!', err: '✕', info: 'i' }[type] || 'i';
+    const node = document.createElement('div');
+    node.className = `toast ${type}`;
+    node.innerHTML = `<span class="toast-icon">${icon}</span><span>${esc(message)}</span>`;
+    root.appendChild(node);
+    setTimeout(() => {
+      node.classList.add('out');
+      setTimeout(() => node.remove(), 220);
+    }, 3600);
+  }
+
+  /* ---------- Modal ---------- */
+  function closeModal() { const root = el('#modal-root'); if (root) root.innerHTML = ''; }
+
+  function modal({ title, sub = '', body, footer, small = false }) {
+    const root = el('#modal-root');
+    root.innerHTML = `
+      <div class="modal-overlay" data-action="overlay">
+        <div class="modal ${small ? 'small' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+          <div class="modal-head">
+            <div><h3>${esc(title)}</h3>${sub ? `<div class="modal-sub">${esc(sub)}</div>` : ''}</div>
+            <button class="icon-btn" type="button" data-action="close-modal" aria-label="Tutup">${ICON.close}</button>
+          </div>
+          <div class="modal-body">${body}</div>
+          ${footer ? `<div class="modal-foot">${footer}</div>` : ''}
+        </div>
+      </div>`;
+    const firstField = root.querySelector('input, select, textarea');
+    if (firstField) setTimeout(() => firstField.focus(), 30);
+  }
+
+  function confirmModal({ title, message, confirmLabel = 'Ya, lanjutkan', danger = false, onConfirm }) {
+    modal({
+      title, small: true,
+      body: `<p style="margin:0;font-size:13px;color:var(--text-soft)">${esc(message)}</p>`,
+      footer: `<button class="btn" type="button" data-action="close-modal">Batal</button>
+               <button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" type="button" data-action="confirm-yes">${esc(confirmLabel)}</button>`
+    });
+    el('[data-action="confirm-yes"]').addEventListener('click', () => { closeModal(); onConfirm(); });
+  }
+
+  /* ---------- Filtering & sorting ---------- */
+  function filterOptions(filter, module) {
+    if (filter.optionsFrom) {
+      const cfg = filter.optionsFrom;
+      const rows = db[cfg.collection] || [];
+      const seen = new Set();
+      return rows.map((r) => ({
+        value: String(r[cfg.value]),
+        label: cfg.label ? cfg.label(r) : String(r[cfg.value])
+      })).filter((o) => {
+        if (!o.value || seen.has(o.value)) return false;
+        seen.add(o.value); return true;
+      }).sort((a, b) => a.label.localeCompare(b.label, 'id-ID'));
+    }
+    if (filter.options) return filter.options.map((v) => ({ value: v, label: v }));
+    if (filter.from) {
+      const values = (db[SCHEMAS[filter.from].collection] || [])
+        .map((r) => r[filter.fromKey]).filter((v) => v !== undefined && v !== null && v !== '');
+      return Array.from(new Set(values)).sort((a, b) => String(a).localeCompare(String(b), 'id-ID'))
+        .map((v) => ({ value: String(v), label: String(v) }));
+    }
+    return [];
+  }
+
+  function filteredRows(module) {
+    const s = SCHEMAS[module];
+    let rows = (db[s.collection] || []).slice();
+    const filters = state.filters[module] || {};
+    Object.entries(filters).forEach(([key, value]) => {
+      if (!value) return;
+      rows = rows.filter((r) => String(r[key] ?? '') === String(value));
+    });
+    const q = state.search.trim().toLowerCase();
+    if (q) rows = rows.filter((r) => JSON.stringify(r).toLowerCase().includes(q));
+    const sort = state.sort[module] || s.defaultSort;
+    const col = s.columns.find((c) => c.key === sort.key);
+    if (col) {
+      rows.sort((a, b) => {
+        const va = col.value ? col.value(a) : a[col.key];
+        const vb = col.value ? col.value(b) : b[col.key];
+        if (typeof va === 'number' && typeof vb === 'number') return sort.dir === 'asc' ? va - vb : vb - va;
+        return sort.dir === 'asc'
+          ? String(va ?? '').localeCompare(String(vb ?? ''), 'id-ID')
+          : String(vb ?? '').localeCompare(String(va ?? ''), 'id-ID');
+      });
+    }
+    return rows;
+  }
+
+  const sortOf = (module) => state.sort[module] || SCHEMAS[module].defaultSort;
+
+  /* ---------- Render: shell ---------- */
+  function updateSidebarCounts() {
+    MODULE_ORDER.forEach((m) => {
+      const node = el(`#count-${m}`);
+      if (node) node.textContent = String((db[SCHEMAS[m].collection] || []).length);
+    });
+    const total = MODULE_ORDER.reduce((sum, m) => sum + db[SCHEMAS[m].collection].length, 0);
+    const info = el('#storage-info');
+    if (info) info.textContent = `${total} data tersimpan di browser ini`;
+  }
+
+  function setActiveNav() {
+    els('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.module === state.module));
+  }
+
+  function render() {
+    const s = SCHEMAS[state.module];
+    el('#page-eyebrow').textContent = s ? s.eyebrow : 'RINGKASAN';
+    el('#page-title').textContent = s ? s.title : 'Dashboard';
+    setActiveNav();
+    closeSidebar();
+    if (state.module === 'dashboard') renderDashboard();
+    else if (state.module === 'backup') renderBackup();
+    else renderModule(state.module);
+  }
+
+  function openSidebar() {
+    el('#sidebar').classList.add('open');
+    el('#sidebar-backdrop').hidden = false;
+  }
+  function closeSidebar() {
+    el('#sidebar').classList.remove('open');
+    const bd = el('#sidebar-backdrop');
+    if (bd) bd.hidden = true;
+  }
+
+  /* ---------- Render: dashboard ---------- */
+  function renderDashboard() {
+    const totalMesin = db.machines.length;
+    const ready = db.machines.filter((m) => m.status === 'Ready').length;
+    const aktifPerawatan = db.maintenances.filter((m) => m.status === 'Proses' || m.status === 'Terjadwal').length;
+    const produk = uniqueProducts().length;
+    const overdue = db.machines.filter((m) => { const d = daysUntil(m.nextService); return d !== null && d < 0; }).length;
+
+    const kpi = (label, value, foot, icon, color, soft) => `
+      <div class="kpi" style="--kpi-color:${color};--kpi-soft:${soft}">
+        <span class="kpi-icon">${icon}</span>
+        <div class="kpi-label">${label}</div>
+        <div class="kpi-value">${value}</div>
+        <div class="kpi-foot">${foot}</div>
+      </div>`;
+
+    const statusRows = ['Ready', 'Standby', 'Perawatan', 'Rusak'].map((st) => {
+      const n = db.machines.filter((m) => m.status === st).length;
+      const pct = totalMesin ? Math.round((n / totalMesin) * 100) : 0;
+      const color = { Ready: 'var(--green)', Standby: 'var(--blue)', Perawatan: 'var(--amber)', Rusak: 'var(--red)' }[st];
+      return `<div class="bar-row"><span class="bar-label">${st}</span><div class="bar-track"><div class="bar-fill" style="width:${pct}%;--bar-color:${color}"></div></div><span class="bar-value">${n}</span></div>`;
+    }).join('');
+
+    const prosesRows = db.processes.slice().sort((a, b) => (Number(b.cycleMin) || 0) - (Number(a.cycleMin) || 0)).slice(0, 5).map((p) => {
+      const max = Math.max(1, ...db.processes.map((x) => Number(x.cycleMin) || 0));
+      const pct = Math.round(((Number(p.cycleMin) || 0) / max) * 100);
+      return `<div class="bar-row"><span class="bar-label" title="${esc(p.name)}">${esc(p.code)}</span><div class="bar-track"><div class="bar-fill" style="width:${pct}%;--bar-color:var(--blue)"></div></div><span class="bar-value">${esc(p.cycleMin ?? '-')}</span></div>`;
+    }).join('') || '<p class="muted tiny">Belum ada data proses.</p>';
+
+    const upcoming = db.maintenances.filter((m) => m.status !== 'Selesai' && m.date)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(0, 5);
+    const upcomingHtml = upcoming.length ? upcoming.map((m) => {
+      const hari = daysUntil(m.date);
+      const info = hari === null ? '' : hari < 0 ? `<span class="badge bad plain">telat ${Math.abs(hari)} hari</span>` : hari === 0 ? '<span class="badge warn plain">hari ini</span>' : `<span class="badge ${hari <= 7 ? 'warn' : 'info'} plain">${hari} hari lagi</span>`;
+      return `<div class="stat-row"><span><strong>${esc(machineLabel(m.machineId))}</strong><br><span class="muted tiny">${esc(m.type)} · ${fmtDate(m.date)}</span></span>${info}</div>`;
+    }).join('') : '<p class="muted tiny" style="margin:0">Tidak ada perawatan terbuka.</p>';
+
+    const timeline = db.activity.slice(0, 6).map((a) => `
+      <li><div class="t-title">${esc(a.text)}</div><div class="t-meta">${relTime(a.at)}</div></li>`).join('') ||
+      '<li><div class="t-title">Belum ada aktivitas.</div></li>';
+
+    const quick = [
+      ['mesin', ICON.machine, 'Data Mesin'], ['perawatan', ICON.wrench, 'Perawatan'],
+      ['proses', ICON.refresh, 'Data Proses'], ['routing', ICON.refresh, 'Routing'],
+      ['bom', ICON.box, 'BOM Material'], ['kualitas', ICON.check, 'Parameter Kualitas']
+    ].map(([m, icon, label]) => `<button class="quick-link" type="button" data-action="goto" data-module="${m}">${icon}<span>${label}</span></button>`).join('');
+
+    const q = state.search.trim().toLowerCase();
+    const searchHtml = q ? renderSearchResults(q) : '';
+
+    el('#main-content').innerHTML = `
+      <div class="welcome-strip">
+        <span class="strip-icon">⚙</span>
+        <div><h2>Selamat datang di Pangkalan Data Teknik Produksi</h2>
+          <p>Kelola mesin, perawatan, proses, routing, BOM, dan standar kualitas dalam satu tempat.</p></div>
+        <div class="strip-actions">
+          <button class="btn" type="button" data-action="goto" data-module="backup">${ICON.down} Backup data</button>
+          <button class="btn" type="button" data-action="add" data-module="mesin">${ICON.plus} Tambah mesin</button>
+        </div>
+      </div>
+      ${searchHtml}
+      <div class="kpi-grid">
+        ${kpi('TOTAL MESIN', totalMesin, 'Terdaftar dalam pangkalan data', ICON.machine, 'var(--accent)', 'var(--accent-soft)')}
+        ${kpi('MESIN READY', ready, totalMesin ? `${Math.round(ready / totalMesin * 100)}% dari total mesin` : 'Belum ada data', ICON.check, 'var(--green)', 'var(--green-soft)')}
+        ${kpi('PERAWATAN AKTIF', aktifPerawatan, overdue ? `${overdue} jadwal terlewat` : 'Semua jadwal terkendali', ICON.wrench, 'var(--amber)', 'var(--amber-soft)')}
+        ${kpi('PRODUK TERDAFTAR', produk, 'Dari routing, BOM & kualitas', ICON.box, 'var(--blue)', 'var(--blue-soft)')}
+      </div>
+      <div class="grid-2">
+        <section class="card">
+          <div class="card-head"><div><h3>Komposisi Status Mesin</h3><div class="sub">Distribusi kondisi mesin saat ini</div></div></div>
+          <div class="card-body"><div class="bar-list">${statusRows}</div></div>
+        </section>
+        <section class="card">
+          <div class="card-head"><div><h3>Aktivitas Terbaru</h3><div class="sub">Perubahan data terakhir</div></div></div>
+          <div class="card-body"><ul class="timeline">${timeline}</ul></div>
+        </section>
+      </div>
+      <div class="grid-3">
+        <section class="card">
+          <div class="card-head"><div><h3>Perawatan Mendatang</h3><div class="sub">Yang belum selesai</div></div></div>
+          <div class="card-body"><div class="stat-list">${upcomingHtml}</div></div>
+        </section>
+        <section class="card">
+          <div class="card-head"><div><h3>Waktu Siklus Proses</h3><div class="sub">5 proses terlama (menit)</div></div></div>
+          <div class="card-body"><div class="bar-list">${prosesRows}</div></div>
+        </section>
+        <section class="card">
+          <div class="card-head"><div><h3>Akses Cepat</h3><div class="sub">Buka modul satu klik</div></div></div>
+          <div class="card-body"><div class="quick-grid">${quick}</div></div>
+        </section>
+      </div>`;
+  }
+
+  function renderSearchResults(q) {
+    const results = [];
+    MODULE_ORDER.forEach((m) => {
+      const s = SCHEMAS[m];
+      db[s.collection].forEach((r) => {
+        if (!JSON.stringify(r).toLowerCase().includes(q)) return;
+        const titleCol = s.columns.find((c) => c.primary) || s.columns[0];
+        const title = titleCol.value ? titleCol.value(r) : r[titleCol.key];
+        const sub = s.columns.filter((c) => c !== titleCol).slice(0, 2)
+          .map((c) => { const v = c.value ? c.value(r) : r[c.key]; return v ? String(v) : ''; })
+          .filter(Boolean).join(' · ');
+        results.push({ module: m, title: String(title || '(tanpa judul)'), sub });
+      });
+    });
+    const shown = results.slice(0, 12);
+    return `<section class="card" style="margin-bottom:18px">
+      <div class="card-head"><div><h3>Hasil Pencarian: "${esc(state.search)}"</h3>
+      <div class="sub">${results.length} data ditemukan${results.length > shown.length ? ' · menampilkan 12 pertama' : ''}</div></div></div>
+      <div class="card-body">${shown.length ? `<div class="quick-grid">${shown.map((r) => `
+        <button class="quick-link" type="button" data-action="goto" data-module="${r.module}">
+          ${ICON.search}<span><strong>${esc(r.title)}</strong><br><span class="muted tiny">${esc(SCHEMAS[r.module].title)} · ${esc(r.sub)}</span></span>
+        </button>`).join('')}</div>` : '<p class="muted" style="margin:0">Tidak ada data yang cocok.</p>'}</div>
+    </section>`;
+  }
+
+  /* ---------- Render: module table ---------- */
+  function renderModule(module) {
+    const s = SCHEMAS[module];
+    const filters = (s.filters || []).map((f) => {
+      const options = filterOptions(f, module);
+      const current = (state.filters[module] || {})[f.key] || '';
+      return `<label class="field-inline">${esc(f.label)}
+        <select class="filter-select" data-filter="${f.key}">
+          <option value="">${esc(f.label)}</option>
+          ${options.map((o) => `<option value="${esc(o.value)}" ${String(current) === String(o.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+        </select></label>`;
+    }).join('');
+
+    el('#main-content').innerHTML = `
+      <div class="section-head">
+        <div><h2>${esc(s.title)}</h2><p>${esc(s.desc)}</p></div>
+        <div class="section-actions">
+          <button class="btn" type="button" data-action="export-csv" data-module="${module}">${ICON.down} Ekspor CSV</button>
+          <button class="btn btn-primary" type="button" data-action="add" data-module="${module}">${ICON.plus} Tambah ${esc(s.singular)}</button>
+        </div>
+      </div>
+      <section class="card">
+        <div class="toolbar">${filters}<span class="toolbar-info" id="toolbar-info"></span></div>
+        <div id="table-area"></div>
+      </section>`;
+    renderTableArea();
+  }
+
+  function renderTableArea() {
+    const module = state.module;
+    const area = el('#table-area');
+    if (!area || !SCHEMAS[module]) return;
+    const s = SCHEMAS[module];
+    const rows = filteredRows(module);
+    const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    if (state.page > totalPages) state.page = totalPages;
+    const start = (state.page - 1) * PAGE_SIZE;
+    const pageRows = rows.slice(start, start + PAGE_SIZE);
+    const sort = sortOf(module);
+
+    const info = el('#toolbar-info');
+    if (info) info.textContent = rows.length
+      ? `Menampilkan ${start + 1}–${Math.min(start + PAGE_SIZE, rows.length)} dari ${rows.length} data`
+      : 'Tidak ada data';
+
+    const head = s.columns.map((c) => {
+      const active = sort.key === c.key;
+      const arrow = active ? (sort.dir === 'asc' ? ' ↑' : ' ↓') : '';
+      return `<th class="sortable ${c.right ? 'right' : ''} ${c.center ? 'center' : ''}"
+        data-action="sort" data-module="${module}" data-key="${c.key}"
+        title="Urutkan berdasarkan ${esc(c.label)}">${esc(c.label)}${arrow}</th>`;
+    }).join('') + '<th class="right">Aksi</th>';
+
+    const body = pageRows.map((r) => `
+      <tr>
+        ${s.columns.map((c) => `<td class="${c.right ? 'right' : ''} ${c.center ? 'center' : ''}">${c.render ? c.render(r) : esc(r[c.key] ?? '-')}</td>`).join('')}
+        <td><div class="row-actions">
+          <button class="btn btn-sm btn-icon" type="button" data-action="edit" data-module="${module}" data-id="${esc(r.id)}" title="Ubah" aria-label="Ubah">${ICON.edit}</button>
+          <button class="btn btn-sm btn-icon btn-danger" type="button" data-action="delete" data-module="${module}" data-id="${esc(r.id)}" title="Hapus" aria-label="Hapus">${ICON.trash}</button>
+        </div></td>
+      </tr>`).join('');
+
+    const pages = pageNumbers(state.page, totalPages);
+    const pager = rows.length > PAGE_SIZE ? `
+      <div class="pagination">
+        <span>Halaman ${state.page} dari ${totalPages}</span>
+        <div class="page-buttons">
+          <button class="btn btn-sm" type="button" data-action="page" data-page="${state.page - 1}" ${state.page === 1 ? 'disabled' : ''}>Sebelumnya</button>
+          ${pages.map((p) => p === '…' ? '<span class="muted">…</span>' :
+            `<button class="page-num ${p === state.page ? 'active' : ''}" type="button" data-action="page" data-page="${p}">${p}</button>`).join('')}
+          <button class="btn btn-sm" type="button" data-action="page" data-page="${state.page + 1}" ${state.page === totalPages ? 'disabled' : ''}>Berikutnya</button>
+        </div>
+      </div>` : '';
+
+    area.innerHTML = rows.length ? `
+      <div class="table-wrap"><table class="data-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${pager}`
+      : `<div class="empty-state">${ICON.search}<strong>Belum ada data</strong>
+          <div>Tambah data baru atau ubah filter/pencarian.</div>
+          <div style="margin-top:14px"><button class="btn btn-primary" type="button" data-action="add" data-module="${module}">${ICON.plus} Tambah ${esc(s.singular)}</button></div>
+        </div>`;
+  }
+
+  function pageNumbers(current, total) {
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    const pages = new Set([1, total, current, current - 1, current + 1]);
+    const list = Array.from(pages).filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
+    const out = [];
+    list.forEach((p, i) => {
+      if (i > 0 && p - list[i - 1] > 1) out.push('…');
+      out.push(p);
+    });
+    return out;
+  }
+
+  /* ---------- Render: backup ---------- */
+  function renderBackup() {
+    const stats = MODULE_ORDER.map((m) => {
+      const s = SCHEMAS[m];
+      return `<div class="stat-row"><span>${esc(s.title)}</span><b>${db[s.collection].length}</b></div>`;
+    }).join('');
+    const total = MODULE_ORDER.reduce((n, m) => n + db[SCHEMAS[m].collection].length, 0);
+
+    el('#main-content').innerHTML = `
+      <div class="section-head">
+        <div><h2>Data &amp; Backup</h2><p>Kelola cadangan data lokal browser Anda.</p></div>
+      </div>
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-head"><div><h3>Ringkasan Penyimpanan</h3><div class="sub">Data disimpan di browser device ini (localStorage)</div></div></div>
+        <div class="card-body">
+          <div class="kpi" style="--kpi-color:var(--accent);--kpi-soft:var(--accent-soft);max-width:260px">
+            <span class="kpi-icon">${ICON.box}</span>
+            <div class="kpi-label">TOTAL RECORD</div><div class="kpi-value">${total}</div>
+            <div class="kpi-foot">${db.activity.length} entri aktivitas</div>
+          </div>
+          <div class="stat-list">${stats}</div>
+        </div>
+      </div>
+      <div class="backup-grid">
+        <section class="card backup-card">
+          <h3>Ekspor JSON</h3>
+          <p>Unduh seluruh data sebagai file JSON. Simpan di tempat aman untuk cadangan atau pindah device.</p>
+          <button class="btn btn-primary" type="button" data-action="export-json">${ICON.down} Unduh Backup</button>
+        </section>
+        <section class="card backup-card">
+          <h3>Impor JSON</h3>
+          <p>Pulihkan data dari file backup. Data yang ada saat ini akan ditimpa seluruhnya.</p>
+          <button class="btn" type="button" data-action="import-json">${ICON.up} Pilih File Backup</button>
+        </section>
+        <section class="card backup-card">
+          <h3>Reset ke Data Contoh</h3>
+          <p>Kembalikan aplikasi ke kondisi awal berisi data contoh. Semua perubahan Anda akan hilang.</p>
+          <button class="btn btn-danger" type="button" data-action="reset-data">${ICON.refresh} Reset Data</button>
+        </section>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="card-body modal-note">
+          Tips: lakukan ekspor JSON secara berkala. Hapus data browser / gunakan mode private akan membuat data lokal hilang.
+        </div>
+      </div>`;
+  }
+
+  /* ---------- Form ---------- */
+  function fieldOptions(field) {
+    if (field.optionsFrom) {
+      const cfg = field.optionsFrom;
+      return (db[cfg.collection] || []).map((r) => ({ value: String(r[cfg.value]), label: cfg.label(r) }));
+    }
+    return (field.options || []).map((v) => ({ value: v, label: v }));
+  }
+
+  function fieldHtml(field, value) {
+    const id = `f-${field.key}`;
+    const v = value !== undefined && value !== null ? value :
+      (field.default === 'today' ? todayISO() : (field.default || ''));
+    let control;
+    if (field.type === 'select') {
+      const opts = fieldOptions(field);
+      control = `<select id="${id}" name="${field.key}" ${field.required ? 'required' : ''}>
+        <option value="">— Pilih ${esc(field.label.toLowerCase())} —</option>
+        ${opts.map((o) => `<option value="${esc(o.value)}" ${String(v) === String(o.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+      </select>`;
+    } else if (field.type === 'textarea') {
+      control = `<textarea id="${id}" name="${field.key}" placeholder="${esc(field.placeholder || '')}" ${field.required ? 'required' : ''}>${esc(v)}</textarea>`;
+    } else {
+      control = `<input id="${id}" name="${field.key}" type="${field.type || 'text'}" value="${esc(v)}"
+        placeholder="${esc(field.placeholder || '')}" ${field.required ? 'required' : ''}
+        ${field.type === 'number' ? 'step="any"' : ''}>`;
+    }
+    return `<div class="field ${field.span === 2 ? 'span-2' : ''}">
+      <label for="${id}">${esc(field.label)}${field.required ? ' <span class="req">*</span>' : ''}</label>
+      ${control}
+      ${field.hint ? `<span class="hint">${esc(field.hint)}</span>` : ''}
+    </div>`;
+  }
+
+  function openForm(module, id) {
+    const s = SCHEMAS[module];
+    const record = id ? (db[s.collection] || []).find((r) => r.id === id) : null;
+    if (id && !record) { toast('Data tidak ditemukan.', 'err'); return; }
+    const body = `<form id="record-form" class="form-grid">
+      ${s.fields.map((f) => fieldHtml(f, record ? record[f.key] : undefined)).join('')}
+    </form>`;
+    modal({
+      title: `${record ? 'Ubah' : 'Tambah'} ${s.singular}`,
+      sub: record ? `Kode/ID: ${esc(record.code || record.productCode || record.materialCode || record.id)}` : s.title,
+      body,
+      footer: `<button class="btn" type="button" data-action="close-modal">Batal</button>
+               <button class="btn btn-primary" type="button" data-action="save" data-module="${module}" data-id="${esc(id || '')}">Simpan Data</button>`
+    });
+    el('#record-form').addEventListener('submit', (e) => { e.preventDefault(); saveRecord(module, id); });
+  }
+
+  function saveRecord(module, id) {
+    const s = SCHEMAS[module];
+    const form = el('#record-form');
+    if (!form) return;
+    if (!form.reportValidity()) return;
+    const fd = new FormData(form);
+    const obj = id ? (db[s.collection].find((r) => r.id === id) || {}) : { id: uid(), createdAt: nowISO() };
+    s.fields.forEach((f) => {
+      let v = String(fd.get(f.key) ?? '').trim();
+      if (f.type === 'number') v = v === '' ? null : Number(v);
+      obj[f.key] = v;
+    });
+    obj.updatedAt = nowISO();
+    if (id) {
+      const idx = db[s.collection].findIndex((r) => r.id === id);
+      if (idx >= 0) db[s.collection][idx] = obj;
+      logActivity(`Mengubah data ${s.singular.toLowerCase()}: ${obj.name || obj.productName || obj.code || obj.id}`);
+    } else {
+      db[s.collection].push(obj);
+      logActivity(`Menambah data ${s.singular.toLowerCase()}: ${obj.name || obj.productName || obj.code || obj.id}`);
+    }
+    saveDB();
+    closeModal();
+    render();
+    toast(id ? 'Data berhasil diperbarui.' : 'Data berhasil disimpan.', 'ok');
+  }
+
+  function deleteRecord(module, id) {
+    const s = SCHEMAS[module];
+    const record = (db[s.collection] || []).find((r) => r.id === id);
+    if (!record) return;
+    const label = record.name || record.productName || record.code || record.materialCode || id;
+    confirmModal({
+      title: 'Hapus Data',
+      message: `Yakin ingin menghapus "${label}"? Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: 'Ya, hapus', danger: true,
+      onConfirm: () => {
+        db[s.collection] = db[s.collection].filter((r) => r.id !== id);
+        if (module === 'mesin') {
+          db.maintenances.forEach((m) => { if (m.machineId === id) m.machineId = ''; });
+        }
+        if (module === 'proses') {
+          db.routings.forEach((r) => { if (r.processId === id) r.processId = ''; });
+        }
+        logActivity(`Menghapus data ${s.singular.toLowerCase()}: ${label}`);
+        saveDB();
+        render();
+        toast('Data dihapus.', 'ok');
+      }
+    });
+  }
+
+  /* ---------- Export / import ---------- */
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function exportJSON() {
+    const payload = JSON.stringify({ ...db, exportedAt: nowISO(), app: 'teknik-produksi' }, null, 2);
+    downloadBlob(new Blob([payload], { type: 'application/json' }), `teknik-produksi-backup-${todayISO()}.json`);
+    toast('Backup JSON berhasil diunduh.', 'ok');
+  }
+
+  function exportCSV(module) {
+    const s = SCHEMAS[module];
+    const rows = filteredRows(module);
+    const cell = (v) => {
+      const text = v === null || v === undefined ? '' : String(v);
+      return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const lines = [s.columns.map((c) => cell(c.label)).join(',')];
+    rows.forEach((r) => lines.push(s.columns.map((c) => cell(c.value ? c.value(r) : r[c.key])).join(',')));
+    downloadBlob(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }),
+      `${module}-${todayISO()}.csv`);
+    toast(`${rows.length} data diekspor ke CSV.`, 'ok');
+  }
+
+  async function importFile(file) {
+    if (!file) return;
+    let parsed;
+    try { parsed = JSON.parse(await file.text()); }
+    catch (_) { toast('File bukan JSON yang valid.', 'err'); return; }
+    const valid = parsed && typeof parsed === 'object' &&
+      ['machines', 'maintenances', 'processes', 'routings', 'bom', 'quality'].every((k) => Array.isArray(parsed[k]));
+    if (!valid) { toast('Format backup tidak dikenali.', 'err'); return; }
+    const count = ['machines', 'maintenances', 'processes', 'routings', 'bom', 'quality']
+      .reduce((n, k) => n + parsed[k].length, 0);
+    confirmModal({
+      title: 'Impor Data',
+      message: `File berisi ${count} data. Timpa semua data yang ada sekarang?`,
+      confirmLabel: 'Ya, timpa', danger: true,
+      onConfirm: () => {
+        db = { ...blankDB(), ...parsed };
+        db.version = 1;
+        db.activity = Array.isArray(db.activity) ? db.activity : [];
+        logActivity('Data dipulihkan dari file backup JSON.');
+        saveDB();
+        state.module = 'dashboard'; state.search = ''; state.page = 1;
+        el('#global-search').value = '';
+        render();
+        toast('Data berhasil dipulihkan.', 'ok');
+      }
+    });
+  }
+
+  /* ---------- Events ---------- */
+  function gotoModule(module) {
+    if (module !== 'dashboard' && module !== 'backup' && !SCHEMAS[module]) return;
+    state.module = module; state.page = 1;
+    state.filters[module] = {};
+    state.search = '';
+    el('#global-search').value = '';
+    render();
+  }
+
+  function bindEvents() {
+    document.addEventListener('click', (e) => {
+      const actionEl = e.target.closest('[data-action]');
+      if (actionEl) {
+        const { action, module, id, key, page } = actionEl.dataset;
+        if (action === 'overlay') {
+          if (e.target === actionEl) closeModal();
+          return;
+        }
+        switch (action) {
+          case 'close-modal': closeModal(); return;
+          case 'goto': gotoModule(module); return;
+          case 'add': openForm(module, null); return;
+          case 'edit': openForm(module, id); return;
+          case 'delete': deleteRecord(module, id); return;
+          case 'save': saveRecord(module, id || null); return;
+          case 'export-csv': exportCSV(module); return;
+          case 'export-json': exportJSON(); return;
+          case 'import-json': el('#import-file').click(); return;
+          case 'reset-data':
+            confirmModal({
+              title: 'Reset Data', danger: true, confirmLabel: 'Ya, reset',
+              message: 'Seluruh data akan diganti dengan data contoh. Pastikan sudah punya backup.',
+              onConfirm: () => {
+                db = seedDB(); saveDB();
+                state.module = 'dashboard'; state.search = ''; state.page = 1;
+                el('#global-search').value = '';
+                render(); toast('Data dikembalikan ke kondisi awal.', 'ok');
+              }
+            });
+            return;
+          case 'page':
+            state.page = Math.max(1, Number(page) || 1); renderTableArea(); return;
+          case 'sort': {
+            const cur = sortOf(module);
+            state.sort[module] = { key, dir: cur.key === key && cur.dir === 'asc' ? 'desc' : 'asc' };
+            state.page = 1; renderTableArea(); return;
+          }
+          default: return;
+        }
+      }
+
+      const nav = e.target.closest('.nav-item[data-module]');
+      if (nav) { gotoModule(nav.dataset.module); return; }
+    });
+
+    document.addEventListener('change', (e) => {
+      if (e.target.matches('[data-filter]')) {
+        state.filters[state.module] = state.filters[state.module] || {};
+        state.filters[state.module][e.target.dataset.filter] = e.target.value;
+        state.page = 1;
+        renderTableArea();
+      }
+      if (e.target.id === 'import-file') {
+        importFile(e.target.files[0]);
+        e.target.value = '';
+      }
+    });
+
+    el('#global-search').addEventListener('input', (e) => {
+      state.search = e.target.value;
+      state.page = 1;
+      if (state.module === 'dashboard' || state.module === 'backup') render();
+      else renderTableArea();
+    });
+
+    el('#theme-btn').addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem(THEME_KEY, next); } catch (_) { /* abaikan */ }
+    });
+
+    el('#menu-btn').addEventListener('click', openSidebar);
+    el('#sidebar-close').addEventListener('click', closeSidebar);
+    el('#sidebar-backdrop').addEventListener('click', closeSidebar);
+
+    el('#quick-add').addEventListener('click', () => {
+      const module = SCHEMAS[state.module] ? state.module : 'mesin';
+      openForm(module, null);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+      if (e.key === '/' && !typing) { e.preventDefault(); el('#global-search').focus(); }
+      if (e.key === 'Escape') { closeModal(); closeSidebar(); }
+    });
+  }
+
+  function startClock() {
+    const fmt = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+    const tick = () => { const node = el('#footer-clock'); if (node) node.textContent = fmt.format(new Date()); };
+    tick();
+    setInterval(tick, 30000);
+  }
+
+  function init() {
+    try {
+      const savedTheme = localStorage.getItem(THEME_KEY);
+      if (savedTheme === 'dark' || savedTheme === 'light') document.documentElement.dataset.theme = savedTheme;
+    } catch (_) { /* abaikan */ }
+    MODULE_ORDER.forEach((m) => { state.sort[m] = { ...SCHEMAS[m].defaultSort }; });
+    updateSidebarCounts();
+    bindEvents();
+    render();
+    startClock();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
