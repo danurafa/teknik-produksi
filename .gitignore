@@ -10,3 +10,5 @@ teknik-produksi-backup-*.json
 backup*.json
 *-backup*.json
 local-backups/
+*.csv
+Form Komposisi*.docx
