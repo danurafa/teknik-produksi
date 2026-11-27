@@ -79,14 +79,14 @@
   function seedDB() {
     const db = blankDB();
     db.machines = [
-      { id: 'm1', code: 'MCH-001', name: 'Mesin Potong CNC', category: 'Cutting', line: 'Line 1', location: 'Area A-1', year: 2019, capacity: 120, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-21), nextService: addDays(12), spec: 'Kapasitas 120 unit/jam, presisi ±0,2 mm', note: 'Rutin cek mata pisau.' },
-      { id: 'm2', code: 'MCH-002', name: 'Mesin Printing Flexo', category: 'Printing', line: 'Line 1', location: 'Area A-2', year: 2021, capacity: 90, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-9), nextService: addDays(25), spec: '4 warna, lebar cetak 1200 mm', note: '' },
-      { id: 'm3', code: 'MCH-003', name: 'Mesin Jahit Industri', category: 'Sewing', line: 'Line 2', location: 'Area B-1', year: 2018, capacity: 65, capacityUnit: 'unit/jam', status: 'Perawatan', lastService: addDays(-3), nextService: addDays(5), spec: 'Kecepatan 3000 stitch/menit', note: 'Servis bearing utama.' },
-      { id: 'm4', code: 'MCH-004', name: 'Conveyor Assembly', category: 'Assembly', line: 'Line 2', location: 'Area B-2', year: 2020, capacity: 150, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-35), nextService: addDays(-4), spec: 'Panjang 12 m, kecepatan 8 m/menit', note: 'Jadwal service terlewat.' },
-      { id: 'm5', code: 'MCH-005', name: 'Mesin Potong Laser', category: 'Cutting', line: 'Line 3', location: 'Area C-1', year: 2022, capacity: 80, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-14), nextService: addDays(40), spec: 'Daya 1500 W, ketebalan maks 10 mm', note: '' },
-      { id: 'm6', code: 'MCH-006', name: 'Mesin Quality Check', category: 'Inspection', line: 'Line 3', location: 'Area C-2', year: 2023, capacity: 100, capacityUnit: 'unit/jam', status: 'Standby', lastService: addDays(-30), nextService: addDays(60), spec: 'Kamera inspeksi 12 MP + timbangan digital', note: 'Standby menunggu kalibrasi.' },
-      { id: 'm7', code: 'MCH-007', name: 'Mesin Kemasan Otomatis', category: 'Packaging', line: 'Line 4', location: 'Area D-1', year: 2017, capacity: 110, capacityUnit: 'unit/jam', status: 'Perawatan', lastService: addDays(-2), nextService: addDays(8), spec: 'Sealing otomatis, 5 format kemasan', note: 'Motor conveyor diganti.' },
-      { id: 'm8', code: 'MCH-008', name: 'Mesin Label Stiker', category: 'Packaging', line: 'Line 4', location: 'Area D-2', year: 2020, capacity: 130, capacityUnit: 'unit/jam', status: 'Rusak', lastService: addDays(-60), nextService: addDays(2), spec: 'Label roll 76 mm, kecepatan 130/menit', note: 'Menunggu spare part sensor.' }
+      { id: 'm1', code: 'MCH-001', name: 'Mesin Potong CNC', category: 'Cutting', line: 'Line A', location: 'Area A-1', year: 2019, capacity: 120, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-21), nextService: addDays(12), spec: 'Kapasitas 120 unit/jam, presisi ±0,2 mm', note: 'Rutin cek mata pisau.' },
+      { id: 'm2', code: 'MCH-002', name: 'Mesin Printing Flexo', category: 'Printing', line: 'Line A', location: 'Area A-2', year: 2021, capacity: 90, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-9), nextService: addDays(25), spec: '4 warna, lebar cetak 1200 mm', note: '' },
+      { id: 'm3', code: 'MCH-003', name: 'Mesin Jahit Industri', category: 'Sewing', line: 'Line B', location: 'Area B-1', year: 2018, capacity: 65, capacityUnit: 'unit/jam', status: 'Perawatan', lastService: addDays(-3), nextService: addDays(5), spec: 'Kecepatan 3000 stitch/menit', note: 'Servis bearing utama.' },
+      { id: 'm4', code: 'MCH-004', name: 'Conveyor Assembly', category: 'Assembly', line: 'Line B', location: 'Area B-2', year: 2020, capacity: 150, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-35), nextService: addDays(-4), spec: 'Panjang 12 m, kecepatan 8 m/menit', note: 'Jadwal service terlewat.' },
+      { id: 'm5', code: 'MCH-005', name: 'Mesin Potong Laser', category: 'Cutting', line: 'Line C', location: 'Area C-1', year: 2022, capacity: 80, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-14), nextService: addDays(40), spec: 'Daya 1500 W, ketebalan maks 10 mm', note: '' },
+      { id: 'm6', code: 'MCH-006', name: 'Mesin Quality Check', category: 'Inspection', line: 'Line C', location: 'Area C-2', year: 2023, capacity: 100, capacityUnit: 'unit/jam', status: 'Standby', lastService: addDays(-30), nextService: addDays(60), spec: 'Kamera inspeksi 12 MP + timbangan digital', note: 'Standby menunggu kalibrasi.' },
+      { id: 'm7', code: 'MCH-007', name: 'Mesin Kemasan Otomatis', category: 'Packaging', line: 'Line D', location: 'Area D-1', year: 2017, capacity: 110, capacityUnit: 'unit/jam', status: 'Perawatan', lastService: addDays(-2), nextService: addDays(8), spec: 'Sealing otomatis, 5 format kemasan', note: 'Motor conveyor diganti.' },
+      { id: 'm8', code: 'MCH-008', name: 'Mesin Label Stiker', category: 'Packaging', line: 'Line D', location: 'Area D-2', year: 2020, capacity: 130, capacityUnit: 'unit/jam', status: 'Rusak', lastService: addDays(-60), nextService: addDays(2), spec: 'Label roll 76 mm, kecepatan 130/menit', note: 'Menunggu spare part sensor.' }
     ];
     db.processes = [
       { id: 'p1', code: 'PRC-01', name: 'Pemotongan Bahan', workstation: 'WS-Cutting', cycleMin: 12, sequence: 1, responsible: 'Bagian Cutting', description: 'Potong bahan sesuai ukuran work order.' },
@@ -209,7 +209,7 @@
         { key: 'code', label: 'Kode Mesin', required: true, placeholder: 'MCH-001', hint: 'Identifier unik mesin' },
         { key: 'name', label: 'Nama Mesin', required: true, placeholder: 'Contoh: Mesin Potong CNC' },
         { key: 'category', label: 'Jenis / Kategori', type: 'select', options: ['Cutting', 'Printing', 'Sewing', 'Assembly', 'Inspection', 'Finishing', 'Packaging', 'Lainnya'] },
-        { key: 'line', label: 'Line Produksi', placeholder: 'Line 1' },
+        { key: 'line', label: 'Line Produksi', placeholder: 'Line A' },
         { key: 'location', label: 'Lokasi', placeholder: 'Area A-1' },
         { key: 'year', label: 'Tahun', type: 'number', placeholder: '2024' },
         { key: 'capacity', label: 'Kapasitas', type: 'number', placeholder: '120' },
