@@ -12,3 +12,4 @@ backup*.json
 local-backups/
 *.csv
 Form Komposisi*.docx
+!templates/FORM KOMPOSISI BAHAN.docx
