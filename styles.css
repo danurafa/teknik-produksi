@@ -490,16 +490,27 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; mi
   width: 816px; min-height: 1248px; /* Folio/F4: 8.5 x 13 inci @96dpi */
   padding: 0; border: 1px solid #d5d5d5; border-radius: 2px;
   background: #fff; color: #111;
-  font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.15;
+  font-family: "Times New Roman", Times, serif; font-size: 11pt; line-height: 1.15;
 }
-.komposisi-doc .word-flow { position: relative; margin: 16px 76px 17px 49px; }
-.komposisi-doc .word-p { margin: 0; white-space: pre-wrap; }
-.komposisi-doc .word-tbl { border-collapse: collapse; table-layout: fixed; margin: 0 0 6px; }
+.komposisi-doc .word-flow { position: relative; margin: 33px 76px 17px 49px; }
+.komposisi-doc .word-p { margin: 0; white-space: pre-wrap; tab-size: 48px; }
+.komposisi-doc .word-meta { display: grid; align-items: start; }
+.komposisi-doc .word-meta-left,
+.komposisi-doc .word-meta-right { min-width: 0; }
+.komposisi-doc .word-tbl {
+  border-collapse: collapse; table-layout: fixed; border-spacing: 0; margin: 0;
+}
 .komposisi-doc .word-tbl td {
-  border: 1px solid #333; padding: 1px 3px;
+  border: 0.5pt solid #000; padding: 0 5.4pt;
   vertical-align: top; white-space: pre-wrap;
 }
+.komposisi-doc .word-tbl.efisiensi td { vertical-align: middle; }
+.komposisi-doc .word-tbl.sign td { vertical-align: middle; }
+.komposisi-doc .word-tbl.no-right-edge td:last-child { border-right: 0; }
 .komposisi-doc .word-float { margin: 0; }
+/* Anchor untuk tabel mengambang bertipe vertAnchor="text"/"margin":
+   tidak mengambil ruang alur, tapi jadi acuan posisi absolute table Word. */
+.komposisi-doc .word-anchor { position: relative; height: 0; }
 #print-area { display: none; }
 
 /* ---------- Responsive ---------- */
@@ -558,7 +569,11 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; mi
   body { background: #fff; }
   body > *:not(#print-area) { display: none !important; }
   #print-area { display: block !important; position: static !important; margin: 0 !important; padding: 0 !important; }
-  #print-area .komposisi-doc { border: 0; border-radius: 0; padding: 0; font-size: 12pt; }
+  /* flow-root mencegah margin-top .word-flow collapse keluar saat border dihapus,
+     yang bisa menggeser dokumen 16px dan memicu halaman kedua yang kosong. */
+  #print-area .komposisi-doc { border: 0; border-radius: 0; padding: 0; display: flow-root; }
+  #print-area .word-tbl, #print-area .word-anchor { break-inside: avoid; }
+  #print-area .word-float { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   @page { size: 8.5in 13in; margin: 0; } /* Folio/F4 */
 }
 

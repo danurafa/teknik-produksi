@@ -504,8 +504,8 @@
   async function komposisiPreviewHTML(id) {
     const rec = komposisiOf(id);
     if (!rec) return '';
-    const { doc } = await buildKomposisiDoc(rec);
-    return docxToKomposisiHtml(doc);
+    const { doc, styleInfo } = await buildKomposisiDoc(rec);
+    return docxToKomposisiHtml(doc, styleInfo);
   }
 
   async function openKomposisiView(id) {
@@ -540,10 +540,18 @@
         document.body.appendChild(area);
       }
       area.innerHTML = html;
-      const cleanup = () => { area.innerHTML = ''; };
+      const cleanup = () => {
+        area.innerHTML = '';
+        window.removeEventListener('afterprint', cleanup);
+        window.removeEventListener('focus', cleanup);
+        clearTimeout(failsafe);
+      };
       window.addEventListener('afterprint', cleanup, { once: true });
+      window.addEventListener('focus', cleanup, { once: true });
+      // Jangan kosongkan area cetak sebelum dialog print ditutup: sebagian
+      // browser merender ulang preview saat interaksi pertama pengguna.
+      const failsafe = setTimeout(cleanup, 60000);
       window.print();
-      setTimeout(cleanup, 1500);
     } catch (err) {
       console.error('[Komposisi] print', err);
       toast('Gagal menyiapkan cetakan.', 'err');
@@ -691,6 +699,63 @@
     appendWordRun(wordParagraphOf(node), text);
   }
 
+  function appendWordRunStyled(p, text, rPrTemplate) {
+    const doc = p.ownerDocument;
+    const run = doc.createElementNS(WORD_NS, 'r');
+    if (rPrTemplate) run.appendChild(rPrTemplate.cloneNode(true));
+    const t = doc.createElementNS(WORD_NS, 't');
+    t.setAttribute('xml:space', 'preserve');
+    t.textContent = String(text);
+    run.appendChild(t);
+    p.appendChild(run);
+  }
+
+  function appendWordTab(p, rPrTemplate) {
+    const doc = p.ownerDocument;
+    const run = doc.createElementNS(WORD_NS, 'r');
+    if (rPrTemplate) run.appendChild(rPrTemplate.cloneNode(true));
+    run.appendChild(doc.createElementNS(WORD_NS, 'tab'));
+    p.appendChild(run);
+  }
+
+  function ensureWordTabStop(pPr, posTwips) {
+    if (!pPr) return;
+    const doc = pPr.ownerDocument;
+    let tabs = Array.from(pPr.children).find((n) => n.localName === 'tabs');
+    if (!tabs) {
+      tabs = doc.createElementNS(WORD_NS, 'tabs');
+      const anchor = Array.from(pPr.children)
+        .find((n) => ['spacing', 'ind', 'jc', 'rPr'].includes(n.localName));
+      if (anchor) pPr.insertBefore(tabs, anchor);
+      else pPr.appendChild(tabs);
+    }
+    Array.from(tabs.children).forEach((n) => tabs.removeChild(n));
+    const tab = doc.createElementNS(WORD_NS, 'tab');
+    tab.setAttributeNS(WORD_NS, 'w:val', 'left');
+    tab.setAttributeNS(WORD_NS, 'w:pos', String(posTwips));
+    tabs.appendChild(tab);
+  }
+
+  // Baris meta (Tanggal/No. FORM, dsb) tanpa membuang struktur tab dari template.
+  // Tab stop eksplisit di 360pt membuat kolom kanan tetap pada posisinya, baik
+  // di preview maupun di file Word hasil ekspor.
+  function wordFirstRunRPr(p) {
+    const firstRun = Array.from(p.children).find((n) => n.localName === 'r');
+    return firstRun
+      ? Array.from(firstRun.children).find((n) => n.localName === 'rPr') : null;
+  }
+
+  function fillWordMetaLine(p, leftText, rightText) {
+    if (!p) return;
+    const rPr = wordFirstRunRPr(p);
+    const pPr = Array.from(p.children).find((n) => n.localName === 'pPr');
+    Array.from(p.children).forEach((n) => { if (n !== pPr) p.removeChild(n); });
+    ensureWordTabStop(pPr, 7200); // 7200 twips = 360pt = 480px
+    appendWordRunStyled(p, leftText, rPr);
+    appendWordTab(p, rPr);
+    appendWordRunStyled(p, rightText, rPr);
+  }
+
   const findWordParagraph = (doc, needle) => Array.from(doc.getElementsByTagNameNS(WORD_NS, 'p'))
     .find((p) => wordText(p).includes(needle));
 
@@ -710,9 +775,105 @@
     ? Array.from(node.children).filter((n) => n.localName === name) : [];
   const nsAttr = (node, name) => node
     ? (node.getAttribute(name, WORD_NS) || node.getAttribute('w:' + name) || '') : '';
-  const dxaToPx = (v) => Math.round((Number(v) || 0) / 15);
+  const twipsToPx = (v) => (Number(v) || 0) / 15;
 
-  function wordRunHtml(run) {
+  function readSpacingProps(pPr) {
+    const out = {};
+    if (!pPr) return out;
+    const sp = nsKids(pPr, 'spacing')[0];
+    if (sp) {
+      const before = nsAttr(sp, 'before');
+      const after = nsAttr(sp, 'after');
+      const line = nsAttr(sp, 'line');
+      const rule = nsAttr(sp, 'lineRule');
+      if (before !== '') out.before = Number(before) || 0;
+      if (after !== '') out.after = Number(after) || 0;
+      if (line !== '') out.line = Number(line) || 0;
+      if (rule) out.lineRule = rule;
+    }
+    const jc = nsKids(pPr, 'jc')[0];
+    if (jc) out.align = nsAttr(jc, 'val');
+    const ind = nsKids(pPr, 'ind')[0];
+    if (ind) {
+      const left = nsAttr(ind, 'left') || nsAttr(ind, 'start');
+      const first = nsAttr(ind, 'firstLine');
+      const hanging = nsAttr(ind, 'hanging');
+      if (left !== '') out.indLeft = Number(left) || 0;
+      if (first !== '') out.indFirst = Number(first) || 0;
+      if (hanging !== '') out.indHanging = Number(hanging) || 0;
+    }
+    return out;
+  }
+
+  function readFirstTabStop(pPr) {
+    const tabs = pPr ? nsKids(pPr, 'tabs')[0] : null;
+    const tab = tabs ? nsKids(tabs, 'tab')[0] : null;
+    if (!tab) return null;
+    return {
+      pos: Number(nsAttr(tab, 'pos')) || 0,
+      val: nsAttr(tab, 'val') || 'left'
+    };
+  }
+
+  function readRunProps(rPr) {
+    const out = {};
+    if (!rPr) return out;
+    const sz = nsKids(rPr, 'sz')[0];
+    if (sz) out.size = Number(nsAttr(sz, 'val')) || 0;
+    if (nsKids(rPr, 'b').length || nsKids(rPr, 'bCs').length) out.bold = true;
+    if (nsKids(rPr, 'i').length || nsKids(rPr, 'iCs').length) out.italic = true;
+    return out;
+  }
+
+  function parseWordStyles(xml) {
+    const defaults = {
+      p: { before: 0, after: 0, line: 240, lineRule: 'auto' },
+      r: { size: 22 }
+    };
+    const styles = {};
+    if (!xml) return { defaults, styles };
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const dd = doc.getElementsByTagNameNS(WORD_NS, 'docDefaults')[0];
+    if (dd) {
+      const pPr = nsKids(nsKids(dd, 'pPrDefault')[0], 'pPr')[0];
+      if (pPr) Object.assign(defaults.p, readSpacingProps(pPr));
+      const rPr = nsKids(nsKids(dd, 'rPrDefault')[0], 'rPr')[0];
+      if (rPr) Object.assign(defaults.r, readRunProps(rPr));
+    }
+    Array.from(doc.getElementsByTagNameNS(WORD_NS, 'style')).forEach((st) => {
+      const id = nsAttr(st, 'styleId');
+      if (!id) return;
+      const basedOn = nsKids(st, 'basedOn')[0];
+      const pPr = nsKids(st, 'pPr')[0];
+      const rPr = nsKids(st, 'rPr')[0];
+      styles[id] = {
+        basedOn: basedOn ? nsAttr(basedOn, 'val') : '',
+        p: pPr ? readSpacingProps(pPr) : null,
+        r: rPr ? readRunProps(rPr) : null
+      };
+    });
+    return { defaults, styles };
+  }
+
+  function styleChain(styles, id) {
+    const chain = [];
+    const seen = new Set();
+    let cur = id;
+    while (cur && styles[cur] && !seen.has(cur)) {
+      seen.add(cur);
+      chain.unshift(styles[cur]);
+      cur = styles[cur].basedOn;
+    }
+    return chain;
+  }
+
+  function resolveParagraphStyle(styles, id, defaults) {
+    const out = { ...defaults.p };
+    styleChain(styles, id).forEach((s) => { if (s.p) Object.assign(out, s.p); });
+    return out;
+  }
+
+  function wordRunHtml(run, ctx) {
     let inner = '';
     Array.from(run.children).forEach((child) => {
       if (child.localName === 't') inner += esc(child.textContent || '');
@@ -724,74 +885,192 @@
       if (nsKids(rPr, 'b').length || nsKids(rPr, 'bCs').length) inner = `<b>${inner}</b>`;
       if (nsKids(rPr, 'i').length || nsKids(rPr, 'iCs').length) inner = `<i>${inner}</i>`;
       const sz = nsKids(rPr, 'sz')[0];
-      if (sz) inner = `<span style="font-size:${(Number(nsAttr(sz, 'val')) || 24) / 2}pt">${inner}</span>`;
+      if (sz) {
+        const pt = (Number(nsAttr(sz, 'val')) || ctx.defaults.r.size) / 2;
+        inner = `<span style="font-size:${pt}pt">${inner}</span>`;
+      }
     }
     return inner;
   }
 
-  function wordParaHtml(p) {
-    let inner = '';
+  function wordParaHtml(p, ctx) {
+    const runs = [];
     Array.from(p.children).forEach((child) => {
-      if (child.localName === 'r') inner += wordRunHtml(child);
+      if (child.localName === 'r') runs.push(child);
       else if (child.localName === 'hyperlink') {
-        inner += Array.from(child.children).map((n) => n.localName === 'r' ? wordRunHtml(n) : '').join('');
-      } else if (child.localName === 't') inner += esc(child.textContent || '');
+        Array.from(child.children).forEach((n) => { if (n.localName === 'r') runs.push(n); });
+      }
     });
+
+    // Tab stop Word bersifat tetap (default 720 twips = 48px). Spasi pengisi
+    // tepat sebelum tab bisa mendorong posisi melewati satu tab stop di browser
+    // (lebar spasi font web sedikit berbeda dari Word), sehingga label kanan
+    // menjadi bergeser. Buang spasi tersebut agar tab mendarat di stop yang sama.
+    runs.forEach((run, i) => {
+      if (i + 1 >= runs.length) return;
+      const firstContent = Array.from(runs[i + 1].children)
+        .find((n) => n.localName === 't' || n.localName === 'tab' || n.localName === 'br');
+      if (!firstContent || firstContent.localName !== 'tab') return;
+      const texts = Array.from(run.getElementsByTagNameNS(WORD_NS, 't'));
+      for (let k = texts.length - 1; k >= 0; k--) {
+        const node = texts[k];
+        const val = node.textContent || '';
+        if (!val) continue;
+        const trimmed = val.replace(/[ ]+$/, '');
+        if (trimmed !== val) node.textContent = trimmed;
+        break;
+      }
+    });
+
     const pPr = nsKids(p, 'pPr')[0];
-    const jc = pPr ? nsKids(pPr, 'jc')[0] : null;
-    const align = jc ? nsAttr(jc, 'val') : '';
-    const style = align === 'center' ? 'text-align:center;' : align === 'right' ? 'text-align:right;' : '';
-    return `<p class="word-p"${style ? ` style="${style}"` : ''}>${inner || '&nbsp;'}</p>`;
+    const pStyleId = pPr ? nsAttr(nsKids(pPr, 'pStyle')[0], 'val') : '';
+    const baseStyleId = ctx.inTable ? (ctx.tableStyleId || 'TableGrid') : pStyleId;
+    const sp = { ...resolveParagraphStyle(ctx.styles, baseStyleId, ctx.defaults), ...readSpacingProps(pPr) };
+
+    const css = [];
+    if (sp.before) css.push(`margin-top:${twipsToPx(sp.before).toFixed(2)}px`);
+    if (sp.after) css.push(`margin-bottom:${twipsToPx(sp.after).toFixed(2)}px`);
+    if (sp.line) {
+      if (sp.lineRule === 'auto') {
+        // Word: line=259/auto ~ 1.079 baris. Faktor normal sedikit lebih rapat
+        // di dalam sel tabel agar tinggi baris sama dengan template Word.
+        const lhFactor = ctx.inTable ? 1.127 : 1.15;
+        css.push(`line-height:${((sp.line / 240) * lhFactor).toFixed(4)}`);
+      } else {
+        css.push(`line-height:${twipsToPx(sp.line).toFixed(2)}px`);
+      }
+    }
+    if (sp.align === 'center') css.push('text-align:center');
+    else if (sp.align === 'right') css.push('text-align:right');
+    else if (sp.align === 'both' || sp.align === 'distribute') css.push('text-align:justify');
+    if (sp.indLeft) css.push(`margin-left:${twipsToPx(sp.indLeft).toFixed(2)}px`);
+    if (sp.indFirst) css.push(`text-indent:${twipsToPx(sp.indFirst).toFixed(2)}px`);
+    if (sp.indHanging) css.push(`text-indent:-${twipsToPx(sp.indHanging).toFixed(2)}px`);
+
+    const tabStop = readFirstTabStop(pPr);
+    const tabRunIndex = runs.findIndex((run) => {
+      const content = Array.from(run.children).filter((n) => n.localName !== 'rPr');
+      return content.length > 0 && content.every((n) => n.localName === 'tab');
+    });
+    if (tabStop && tabStop.pos > 0 && tabRunIndex >= 0) {
+      const leftHtml = runs.slice(0, tabRunIndex).map((run) => wordRunHtml(run, ctx)).join('');
+      const rightHtml = runs.slice(tabRunIndex + 1).map((run) => wordRunHtml(run, ctx)).join('');
+      const cols = `grid-template-columns:${twipsToPx(tabStop.pos).toFixed(2)}px 1fr`;
+      return `<p class="word-p word-meta" style="${[...css, cols].join(';')}">`
+        + `<span class="word-meta-left">${leftHtml || '&nbsp;'}</span>`
+        + `<span class="word-meta-right">${rightHtml || '&nbsp;'}</span></p>`;
+    }
+
+    let inner = '';
+    runs.forEach((run) => { inner += wordRunHtml(run, ctx); });
+    Array.from(p.children).forEach((child) => {
+      if (child.localName === 't') inner += esc(child.textContent || '');
+    });
+
+    return `<p class="word-p"${css.length ? ` style="${css.join(';')}"` : ''}>${inner || '&nbsp;'}</p>`;
   }
 
-  function wordTableHtml(tbl) {
+  function cellBorderStyle(tcPr) {
+    const borders = tcPr ? nsKids(tcPr, 'tcBorders')[0] : null;
+    if (!borders) return '';
+    const css = [];
+    ['top', 'right', 'bottom', 'left'].forEach((side) => {
+      const node = nsKids(borders, side)[0];
+      if (!node) return;
+      const val = nsAttr(node, 'val');
+      if (val === 'nil' || val === 'none') css.push(`border-${side}:0`);
+      else if (val === 'single') {
+        const sz = Number(nsAttr(node, 'sz')) || 4;
+        css.push(`border-${side}:${(sz / 8).toFixed(2)}pt solid #000`);
+      }
+    });
+    return css.join(';');
+  }
+
+  function wordTableHtml(tbl, ctx) {
+    const tblPr = nsKids(tbl, 'tblPr')[0];
+    const tableStyleId = tblPr ? nsAttr(nsKids(tblPr, 'tblStyle')[0], 'val') : '';
     const gridNode = nsKids(tbl, 'tblGrid')[0];
-    const widths = nsKids(gridNode, 'gridCol').map((c) => dxaToPx(nsAttr(c, 'w')));
+    const widths = nsKids(gridNode, 'gridCol').map((c) => twipsToPx(nsAttr(c, 'w')));
     const total = widths.reduce((a, b) => a + b, 0);
     const colgroup = widths.length
       ? `<colgroup>${widths.map((w) => `<col style="width:${(w / total * 100).toFixed(3)}%">`).join('')}</colgroup>`
       : '';
+
     const rows = nsKids(tbl, 'tr').map((tr) => {
+      const trPr = nsKids(tr, 'trPr')[0];
+      const trHeight = trPr ? nsKids(trPr, 'trHeight')[0] : null;
+      const h = trHeight ? twipsToPx(nsAttr(trHeight, 'val')) : 0;
       const cells = nsKids(tr, 'tc').map((tc) => {
         const tcPr = nsKids(tc, 'tcPr')[0];
         const spanNode = tcPr ? nsKids(tcPr, 'gridSpan')[0] : null;
         const span = spanNode ? Number(nsAttr(spanNode, 'val')) || 1 : 1;
-        const inner = nsKids(tc, 'p').map(wordParaHtml).join('') || '&nbsp;';
-        return `<td${span > 1 ? ` colspan="${span}"` : ''}>${inner}</td>`;
+        const inner = nsKids(tc, 'p')
+          .map((p) => wordParaHtml(p, { ...ctx, inTable: true, tableStyleId }))
+          .join('') || '&nbsp;';
+        const border = cellBorderStyle(tcPr);
+        return `<td${span > 1 ? ` colspan="${span}"` : ''}${border ? ` style="${border}"` : ''}>${inner}</td>`;
       }).join('');
-      return `<tr>${cells}</tr>`;
+      return `<tr${h ? ` style="height:${h.toFixed(2)}px"` : ''}>${cells}</tr>`;
     }).join('');
 
-    const tblPr = nsKids(tbl, 'tblPr')[0];
+    const tblW = tblPr ? nsKids(tblPr, 'tblW')[0] : null;
+    const tblWidth = tblW && nsAttr(tblW, 'type') === 'dxa'
+      ? twipsToPx(nsAttr(tblW, 'w')) : total;
+    let style = tblWidth ? `width:${tblWidth.toFixed(2)}px;` : '';
+
     const floatPr = tblPr ? nsKids(tblPr, 'tblpPr')[0] : null;
-    let style = total ? `width:${total}px;max-width:100%;` : '';
+    const meta = { float: false, vertAnchor: 'text', horzAnchor: 'margin' };
     if (floatPr) {
-      const x = nsAttr(floatPr, 'tblpX');
-      const y = nsAttr(floatPr, 'tblpY');
-      const hz = nsAttr(floatPr, 'horzAnchor');
-      const left = x ? dxaToPx(x) : (hz === 'margin' ? dxaToPx(737) : 0);
-      const top = y ? dxaToPx(y) : 0;
-      style += `position:absolute;left:${left}px;top:${top}px;background:#fff;z-index:2;`;
+      const vert = nsAttr(floatPr, 'vertAnchor') || 'text';
+      const horz = nsAttr(floatPr, 'horzAnchor') || 'margin';
+      const xRaw = nsAttr(floatPr, 'tblpX');
+      const yRaw = nsAttr(floatPr, 'tblpY');
+      const x = xRaw ? twipsToPx(xRaw) : 0;
+      const y = yRaw ? twipsToPx(yRaw) : 0;
+      meta.float = true;
+      meta.vertAnchor = vert;
+      meta.horzAnchor = horz;
+
+      // Floating table di Word bisa di-anchor ke halaman (page) atau ke paragraf
+      // (text/margin). Untuk page, posisi absolut dihitung dari tepi halaman.
+      // Untuk text/margin, tabel dibungkus anchor di dalam alur paragraf, jadi
+      // left/top dihitung relatif terhadap anchor tersebut (bukan halaman).
+      const left = vert === 'page'
+        ? x
+        : (horz === 'page' ? Math.max(0, x - twipsToPx(737)) : x);
+      style += `position:absolute;left:${left.toFixed(2)}px;top:${y.toFixed(2)}px;background:#fff;z-index:2;`;
     }
+
+    const noRight = tblPr && nsKids(nsKids(tblPr, 'tblBorders')[0], 'right')[0]
+      && ['nil', 'none'].includes(nsAttr(nsKids(nsKids(tblPr, 'tblBorders')[0], 'right')[0], 'val'));
+    const isEfisiensi = wordText(tbl).includes('EFISIENSI');
+    const isSign = wordText(tbl).includes('DIBUAT');
+    const tableClass = `word-tbl${floatPr ? ' word-float' : ''}${noRight ? ' no-right-edge' : ''}${isEfisiensi ? ' efisiensi' : ''}${isSign ? ' sign' : ''}`;
     return {
-      float: !!floatPr,
-      markup: `<table class="word-tbl${floatPr ? ' word-float' : ''}"${style ? ` style="${style}"` : ''}>${colgroup}<tbody>${rows}</tbody></table>`
+      ...meta,
+      markup: `<table class="${tableClass}"${style ? ` style="${style}"` : ''}>${colgroup}<tbody>${rows}</tbody></table>`
     };
   }
 
-  function docxToKomposisiHtml(doc) {
+  function docxToKomposisiHtml(doc, styleInfo) {
     const body = doc.getElementsByTagNameNS(WORD_NS, 'body')[0];
     if (!body) return '';
+    const { defaults, styles } = styleInfo || parseWordStyles('');
+    const ctx = { defaults, styles };
     const flow = [];
     const floats = [];
     Array.from(body.children).forEach((node) => {
-      if (node.localName === 'p') flow.push(wordParaHtml(node));
+      if (node.localName === 'p') flow.push(wordParaHtml(node, { ...ctx, inTable: false, tableStyleId: '' }));
       else if (node.localName === 'tbl') {
-        const table = wordTableHtml(node);
-        (table.float ? floats : flow).push(table.markup);
+        const table = wordTableHtml(node, ctx);
+        if (!table.float) flow.push(table.markup);
+        else if (table.vertAnchor === 'page') floats.push(table.markup);
+        else flow.push(`<div class="word-anchor">${table.markup}</div>`);
       }
     });
-    return `<div class="komposisi-doc word-doc"><div class="word-flow">${flow.join('')}</div>${floats.join('')}</div>`;
+    const basePt = defaults.r.size / 2;
+    return `<div class="komposisi-doc word-doc" style="font-size:${basePt}pt"><div class="word-flow">${flow.join('')}</div>${floats.join('')}</div>`;
   }
 
   async function buildKomposisiDoc(record) {
@@ -804,14 +1083,29 @@
     const zip = await JSZip.loadAsync(bytes);
     const xml = await zip.file('word/document.xml').async('string');
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const stylesXml = zip.file('word/styles.xml')
+      ? await zip.file('word/styles.xml').async('string') : '';
+    const styleInfo = parseWordStyles(stylesXml);
     const tables = Array.from(doc.getElementsByTagNameNS(WORD_NS, 'tbl'));
 
     let p = findWordParagraph(doc, 'Tanggal');
-    if (p) setWordText(p, `Tanggal      : ${r.tanggal || '-'}     No. FORM : ${r.noForm || '-'}`);
+    if (p) fillWordMetaLine(
+      p,
+      `Tanggal      : ${r.tanggal || '-'}`,
+      `No. FORM : ${r.noForm || '-'}`
+    );
     p = findWordParagraph(doc, 'No. sampel');
-    if (p) setWordText(p, `No. sampel : ${r.noSampel || '-'}     Customer : ${r.customer || '-'}`);
+    if (p) fillWordMetaLine(
+      p,
+      `No. sampel : ${r.noSampel || '-'}`,
+      `Customer   : ${r.customer || '-'}`
+    );
     p = findWordParagraph(doc, 'Lebar');
-    if (p) setWordText(p, `Lebar : ${r.lebar || '-'}     Finishing : ${r.finishing || '-'}`);
+    if (p) fillWordMetaLine(
+      p,
+      `Lebar          : ${r.lebar || '-'}`,
+      `Finishing    : ${r.finishing || '-'}`
+    );
     const berat = Number(String(r.beratYard).replace(',', '.')) || 0;
     const plus = r.beratYard ? (Math.round(berat * 1.03 * 100) / 100) : '-';
     p = findWordParagraph(doc, 'Berat/Yard');
@@ -841,7 +1135,8 @@
       const cell = rowCells(tableRows(eff)[0])[0];
       if (cell) {
         setWordText(cell, 'EFISIENSI');
-        if (r.efisiensi) appendWordRun(wordParagraphOf(cell), r.efisiensi);
+        const efPara = wordParagraphOf(cell);
+        if (r.efisiensi) appendWordRunStyled(efPara, ` ${r.efisiensi}`, wordFirstRunRPr(efPara));
       }
     }
 
@@ -852,7 +1147,7 @@
       if (cells[1] && r.disetujui) setWordText(cells[1], r.disetujui);
     }
 
-    return { doc, zip, r };
+    return { doc, zip, r, styleInfo };
   }
 
   async function generateKomposisiWord(id) {
