@@ -487,7 +487,7 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; mi
 /* ---------- Preview Form Komposisi (dirender dari .docx) ---------- */
 .komposisi-doc.word-doc {
   position: relative;
-  width: 794px; min-height: 1122px;
+  width: 816px; min-height: 1248px; /* Folio/F4: 8.5 x 13 inci @96dpi */
   padding: 0; border: 1px solid #d5d5d5; border-radius: 2px;
   background: #fff; color: #111;
   font-family: "Times New Roman", Times, serif; font-size: 12pt; line-height: 1.15;
@@ -559,7 +559,7 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; mi
   body > *:not(#print-area) { display: none !important; }
   #print-area { display: block !important; position: static !important; margin: 0 !important; padding: 0 !important; }
   #print-area .komposisi-doc { border: 0; border-radius: 0; padding: 0; font-size: 12pt; }
-  @page { size: A4; margin: 0; }
+  @page { size: 8.5in 13in; margin: 0; } /* Folio/F4 */
 }
 
 @media (prefers-reduced-motion: reduce) {

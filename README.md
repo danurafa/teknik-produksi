@@ -17,7 +17,7 @@ Cukup buka `index.html` di browser (Chrome / Edge). Tidak perlu instalasi, build
 - **Routing**: urutan proses per produk; waktu siklus diambil otomatis dari master Proses.
 - **BOM Material**: kebutuhan material per unit produk beserta satuan dan catatan.
 - **Parameter Kualitas**: target, batas min/max, satuan, dan metode pengukuran.
-- **Form Komposisi Bahan**: modul khusus yang mengikuti template Word `FORM KOMPOSISI BAHAN.docx` — 12 golongan, kolom Material/Warna/Jumlah benang/%, 10 field Speck Produk, Berat/Yard + 3%, efisiensi, antisipasi produksi, dan tanda tangan.
+- **Form Komposisi Bahan**: modul khusus yang mengikuti template Word `FORM KOMPOSISI BAHAN.docx` (ukuran kertas **Folio/F4, 8,5 × 13 inci**) — 12 golongan, kolom Material/Warna/Jumlah benang/%, 10 field Speck Produk, Berat/Yard + 3%, efisiensi, antisipasi produksi, dan tanda tangan.
   - **Impor Word**: baca `.docx` yang sudah diisi → disimpan sebagai data form di aplikasi.
   - **Generate Word**: data form diisi ke template → unduh `.docx`.
   - **Lihat / Preview**: tampilan read-only yang **dirender langsung dari `document.xml` template yang sudah diisi**, sehingga urutan paragraph, lebar kolom tabel, dan posisi tabel mengambang mengikuti file Word asli (kotak `SAMPLE ORIGINAL` / `SAMPLE`, box `EFISIENSI`, tanda tangan `DIBUAT` / `DISETUJUI`). Bisa langsung **dicetak** atau diunduh sebagai Word.
