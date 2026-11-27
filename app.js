@@ -63,7 +63,7 @@
   };
 
   const TONES = {
-    'Ready': 'ok', 'Standby': 'info', 'Perawatan': 'warn', 'Rusak': 'bad',
+    'Ready': 'ok', 'Produksi': 'accent', 'Standby': 'info', 'Perawatan': 'warn', 'Rusak': 'bad',
     'Selesai': 'ok', 'Proses': 'info', 'Terjadwal': 'warn', 'Dibatalkan': 'bad',
     'Preventif': 'info', 'Korektif': 'warn', 'Inspeksi': 'accent', 'Kalibrasi': 'purple'
   };
@@ -79,14 +79,14 @@
   function seedDB() {
     const db = blankDB();
     db.machines = [
-      { id: 'm1', code: 'MCH-001', name: 'Mesin Potong CNC', category: 'Cutting', line: 'Line A', jalur: '4 jalur', location: 'Area A-1', year: 2019, capacity: 120, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-21), nextService: addDays(12), spec: 'Kapasitas 120 unit/jam, presisi ±0,2 mm', note: 'Rutin cek mata pisau.' },
-      { id: 'm2', code: 'MCH-002', name: 'Mesin Printing Flexo', category: 'Printing', line: 'Line A', jalur: '6 jalur', location: 'Area A-2', year: 2021, capacity: 90, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-9), nextService: addDays(25), spec: '4 warna, lebar cetak 1200 mm', note: '' },
-      { id: 'm3', code: 'MCH-003', name: 'Mesin Jahit Industri', category: 'Sewing', line: 'Line B', jalur: '2 jalur', location: 'Area B-1', year: 2018, capacity: 65, capacityUnit: 'unit/jam', status: 'Perawatan', lastService: addDays(-3), nextService: addDays(5), spec: 'Kecepatan 3000 stitch/menit', note: 'Servis bearing utama.' },
-      { id: 'm4', code: 'MCH-004', name: 'Conveyor Assembly', category: 'Assembly', line: 'Line B', jalur: '8 jalur', location: 'Area B-2', year: 2020, capacity: 150, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-35), nextService: addDays(-4), spec: 'Panjang 12 m, kecepatan 8 m/menit', note: 'Jadwal service terlewat.' },
-      { id: 'm5', code: 'MCH-005', name: 'Mesin Potong Laser', category: 'Cutting', line: 'Line C', jalur: '4 jalur', location: 'Area C-1', year: 2022, capacity: 80, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-14), nextService: addDays(40), spec: 'Daya 1500 W, ketebalan maks 10 mm', note: '' },
-      { id: 'm6', code: 'MCH-006', name: 'Mesin Quality Check', category: 'Inspection', line: 'Line C', jalur: '2 jalur', location: 'Area C-2', year: 2023, capacity: 100, capacityUnit: 'unit/jam', status: 'Standby', lastService: addDays(-30), nextService: addDays(60), spec: 'Kamera inspeksi 12 MP + timbangan digital', note: 'Standby menunggu kalibrasi.' },
-      { id: 'm7', code: 'MCH-007', name: 'Mesin Kemasan Otomatis', category: 'Packaging', line: 'Line D', jalur: '6 jalur', location: 'Area D-1', year: 2017, capacity: 110, capacityUnit: 'unit/jam', status: 'Perawatan', lastService: addDays(-2), nextService: addDays(8), spec: 'Sealing otomatis, 5 format kemasan', note: 'Motor conveyor diganti.' },
-      { id: 'm8', code: 'MCH-008', name: 'Mesin Label Stiker', category: 'Packaging', line: 'Line D', jalur: '8 jalur', location: 'Area D-2', year: 2020, capacity: 130, capacityUnit: 'unit/jam', status: 'Rusak', lastService: addDays(-60), nextService: addDays(2), spec: 'Label roll 76 mm, kecepatan 130/menit', note: 'Menunggu spare part sensor.' }
+      { id: 'm1', code: 'MCH-001', name: 'Mesin Potong CNC', category: 'Cutting', line: 'Line A', jalur: '4 jalur', corakArtikel: 'Corak A1 / Artikel 101', location: 'Area A-1', year: 2019, capacity: 120, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-21), nextService: addDays(12), spec: 'Kapasitas 120 unit/jam, presisi ±0,2 mm', note: 'Rutin cek mata pisau.' },
+      { id: 'm2', code: 'MCH-002', name: 'Mesin Printing Flexo', category: 'Printing', line: 'Line A', jalur: '6 jalur', corakArtikel: 'Corak A2 / Artikel 102', location: 'Area A-2', year: 2021, capacity: 90, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-9), nextService: addDays(25), spec: '4 warna, lebar cetak 1200 mm', note: '' },
+      { id: 'm3', code: 'MCH-003', name: 'Mesin Jahit Industri', category: 'Sewing', line: 'Line B', jalur: '2 jalur', corakArtikel: 'Corak B1 / Artikel 201', location: 'Area B-1', year: 2018, capacity: 65, capacityUnit: 'unit/jam', status: 'Perawatan', lastService: addDays(-3), nextService: addDays(5), spec: 'Kecepatan 3000 stitch/menit', note: 'Servis bearing utama.' },
+      { id: 'm4', code: 'MCH-004', name: 'Conveyor Assembly', category: 'Assembly', line: 'Line B', jalur: '8 jalur', corakArtikel: 'Corak B2 / Artikel 202', location: 'Area B-2', year: 2020, capacity: 150, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-35), nextService: addDays(-4), spec: 'Panjang 12 m, kecepatan 8 m/menit', note: 'Jadwal service terlewat.' },
+      { id: 'm5', code: 'MCH-005', name: 'Mesin Potong Laser', category: 'Cutting', line: 'Line C', jalur: '4 jalur', corakArtikel: 'Corak C1 / Artikel 301', location: 'Area C-1', year: 2022, capacity: 80, capacityUnit: 'unit/jam', status: 'Ready', lastService: addDays(-14), nextService: addDays(40), spec: 'Daya 1500 W, ketebalan maks 10 mm', note: '' },
+      { id: 'm6', code: 'MCH-006', name: 'Mesin Quality Check', category: 'Inspection', line: 'Line C', jalur: '2 jalur', corakArtikel: 'Corak C2 / Artikel 302', location: 'Area C-2', year: 2023, capacity: 100, capacityUnit: 'unit/jam', status: 'Standby', lastService: addDays(-30), nextService: addDays(60), spec: 'Kamera inspeksi 12 MP + timbangan digital', note: 'Standby menunggu kalibrasi.' },
+      { id: 'm7', code: 'MCH-007', name: 'Mesin Kemasan Otomatis', category: 'Packaging', line: 'Line D', jalur: '6 jalur', corakArtikel: 'Corak D1 / Artikel 401', location: 'Area D-1', year: 2017, capacity: 110, capacityUnit: 'unit/jam', status: 'Perawatan', lastService: addDays(-2), nextService: addDays(8), spec: 'Sealing otomatis, 5 format kemasan', note: 'Motor conveyor diganti.' },
+      { id: 'm8', code: 'MCH-008', name: 'Mesin Label Stiker', category: 'Packaging', line: 'Line D', jalur: '8 jalur', corakArtikel: 'Corak D2 / Artikel 402', location: 'Area D-2', year: 2020, capacity: 130, capacityUnit: 'unit/jam', status: 'Rusak', lastService: addDays(-60), nextService: addDays(2), spec: 'Label roll 76 mm, kecepatan 130/menit', note: 'Menunggu spare part sensor.' }
     ];
     db.processes = [
       { id: 'p1', code: 'PRC-01', name: 'Pemotongan Bahan', workstation: 'WS-Cutting', cycleMin: 12, sequence: 1, responsible: 'Bagian Cutting', description: 'Potong bahan sesuai ukuran work order.' },
@@ -185,6 +185,20 @@
     return changed;
   }
 
+  // Field kapasitas lama diganti corak/artikel. Untuk data lama, pakai nilai
+  // kapasitas sebagai nilai awal sementara sampai diubah lewat form.
+  function normalizeDbCorak(target) {
+    if (!target || !Array.isArray(target.machines)) return false;
+    let changed = false;
+    target.machines.forEach((r) => {
+      if (!r || typeof r !== 'object' || r.corakArtikel !== undefined) return;
+      const old = r.capacity;
+      r.corakArtikel = old === undefined || old === null || old === '' ? '' : String(old);
+      changed = true;
+    });
+    return changed;
+  }
+
   function loadDB() {
     try {
       const raw = localStorage.getItem(DB_KEY);
@@ -197,7 +211,8 @@
       });
       const changedLines = normalizeDbLines(fresh);
       const changedJalur = normalizeDbJalur(fresh);
-      if (changedLines || changedJalur) {
+      const changedCorak = normalizeDbCorak(fresh);
+      if (changedLines || changedJalur || changedCorak) {
         try { localStorage.setItem(DB_KEY, JSON.stringify(fresh)); } catch (_) { /* abaikan */ }
       }
       return fresh;
@@ -232,10 +247,10 @@
   const SCHEMAS = {
     mesin: {
       title: 'Data Mesin', eyebrow: 'MASTER DATA', singular: 'Mesin',
-      desc: 'Daftar mesin, spesifikasi, kapasitas, dan status operasional.',
+      desc: 'Daftar mesin, spesifikasi, corak/artikel, dan status operasional.',
       collection: 'machines', defaultSort: { key: 'code', dir: 'asc' },
       filters: [
-        { key: 'status', label: 'Status', options: ['Ready', 'Standby', 'Perawatan', 'Rusak'] },
+        { key: 'status', label: 'Status', options: ['Ready', 'Produksi', 'Standby', 'Perawatan', 'Rusak'] },
         { key: 'line', label: 'Line', from: 'mesin', fromKey: 'line' },
         { key: 'jalur', label: 'Jalur', options: ['2 jalur', '4 jalur', '6 jalur', '8 jalur'] }
       ],
@@ -245,7 +260,7 @@
         { key: 'line', label: 'Line', render: (r) => esc(r.line || '-') },
         { key: 'jalur', label: 'Jalur', render: (r) => esc(r.jalur || '-') },
         { key: 'status', label: 'Status', render: (r) => badge(r.status) },
-        { key: 'capacity', label: 'Kapasitas', right: true, value: (r) => Number(r.capacity) || 0, render: (r) => `${esc(r.capacity ?? '-')} <span class="muted tiny">${esc(r.capacityUnit || '')}</span>` },
+        { key: 'corakArtikel', label: 'Corak/Artikel', render: (r) => esc(r.corakArtikel || '-') },
         { key: 'nextService', label: 'Service Next', value: (r) => r.nextService || '', render: (r) => serviceCell(r.nextService) }
       ],
       fields: [
@@ -256,9 +271,8 @@
         { key: 'jalur', label: 'Jalur', type: 'select', options: ['2 jalur', '4 jalur', '6 jalur', '8 jalur'] },
         { key: 'location', label: 'Lokasi', placeholder: 'Area A-1' },
         { key: 'year', label: 'Tahun', type: 'number', placeholder: '2024' },
-        { key: 'capacity', label: 'Kapasitas', type: 'number', placeholder: '120' },
-        { key: 'capacityUnit', label: 'Satuan Kapasitas', placeholder: 'unit/jam' },
-        { key: 'status', label: 'Status', type: 'select', options: ['Ready', 'Standby', 'Perawatan', 'Rusak'], default: 'Ready' },
+        { key: 'corakArtikel', label: 'Corak/Artikel', placeholder: 'Contoh: Corak ABC / Artikel 123' },
+        { key: 'status', label: 'Status', type: 'select', options: ['Ready', 'Produksi', 'Standby', 'Perawatan', 'Rusak'], default: 'Ready' },
         { key: 'lastService', label: 'Service Terakhir', type: 'date' },
         { key: 'nextService', label: 'Rencana Service', type: 'date' },
         { key: 'spec', label: 'Spesifikasi Teknis', type: 'textarea', span: 2, placeholder: 'Daya, ukuran, presisi, dan spesifikasi penting lainnya' },
@@ -1851,6 +1865,7 @@
         db.activity = Array.isArray(db.activity) ? db.activity : [];
         normalizeDbLines(db);
         normalizeDbJalur(db);
+        normalizeDbCorak(db);
         logActivity('Data dipulihkan dari file backup JSON.');
         saveDB();
         state.module = 'dashboard'; state.search = ''; state.page = 1;
