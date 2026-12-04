@@ -594,3 +594,17 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; mi
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- Produksi 4 Line ---------- */
+.line-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+.line-card { display: flex; flex-direction: column; gap: 10px; padding: 15px; min-width: 0; }
+.line-card h3 { margin: 0; font-size: 16px; }
+.line-card .field select { padding: 0 32px 0 11px; }
+.line-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.line-job { min-height: 44px; font-size: 12.5px; }
+.prod-block { margin-bottom: 16px; overflow: hidden; }
+@media (max-width: 1280px) { .line-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .line-grid { grid-template-columns: 1fr; } }
+
+/* Tombol tutup sidebar hanya untuk layar sempit */
+@media (min-width: 981px) { .sidebar .sidebar-close { display: none; } }

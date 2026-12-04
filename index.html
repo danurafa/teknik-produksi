@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Pangkalan data teknik produksi: mesin, perawatan, proses, routing, BOM, dan parameter kualitas.">
   <title>Pangkalan Data Teknik Produksi</title>
-  <link rel="stylesheet" href="styles.css?v=tp-20261127k">
+  <link rel="stylesheet" href="styles.css?v=tp-20261204b">
 </head>
 <body>
   <div class="app-shell">
@@ -30,6 +30,12 @@
         <button class="nav-item active" type="button" data-module="dashboard">
           <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg></span>
           <span>Dashboard</span>
+        </button>
+
+        <div class="nav-group-label">PRODUKSI</div>
+        <button class="nav-item" type="button" data-module="produksi">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4v16M9.3 4v16M14.6 4v16M20 4v16"></path></svg></span>
+          <span>Produksi 4 Line</span>
         </button>
 
         <div class="nav-group-label">MASTER DATA</div>
@@ -131,6 +137,7 @@
 
   <script src="vendor/jszip.min.js"></script>
   <script src="templates/komposisi-template.js"></script>
-  <script src="app.js?v=tp-20261127k"></script>
+  <script src="produksi.js?v=tp-20261204a"></script>
+  <script src="app.js?v=tp-20261204b"></script>
 </body>
 </html>

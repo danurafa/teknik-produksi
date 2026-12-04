@@ -11,7 +11,7 @@ Cukup buka `index.html` di browser (Chrome / Edge). Tidak perlu instalasi, build
 ## Fitur
 
 - **Dashboard**: ringkasan mesin, status operasional, perawatan aktif, jumlah produk, aktivitas terbaru, dan pencarian lintas modul.
-- **Data Mesin**: kode, nama, kategori, line, lokasi, tahun, kapasitas, status, spesifikasi, serta jadwal service (penanda otomatis untuk jadwal terlewat / ≤14 hari).
+- **Data Mesin**: kode, nama, kategori, line (A–D), jalur (2/4/6/8), lokasi, tahun, corak/artikel, status (Ready/Produksi/Standby/Perawatan/Rusak), spesifikasi, serta jadwal service (penanda otomatis untuk jadwal terlewat / ≤14 hari).
 - **Perawatan**: jenis perawatan, teknisi, biaya, status, dan keterangan; terhubung ke data mesin.
 - **Proses**: master tahapan produksi dengan workstation, urutan, penanggung jawab, dan waktu siklus.
 - **Routing**: urutan proses per produk; waktu siklus diambil otomatis dari master Proses.

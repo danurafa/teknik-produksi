@@ -18,8 +18,10 @@
     try { if (crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (_) { /* file:// fallback */ }
     return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
   };
-  const todayISO = () => new Date().toISOString().slice(0, 10);
-  const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  // Tanggal mengikuti zona waktu perangkat (bukan UTC).
+  const localISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const todayISO = () => localISO(new Date());
+  const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return localISO(d); };
   const nowISO = () => new Date().toISOString();
   const fmtDate = (v) => {
     if (!v) return '-';
@@ -73,6 +75,7 @@
   const blankDB = () => ({
     version: 1,
     machines: [], maintenances: [], processes: [], routings: [], bom: [], quality: [], komposisi: [],
+    prodOrders: [], prodLogs: [], prodLines: [],
     activity: []
   });
 
@@ -1408,6 +1411,12 @@
 
   const sortOf = (module) => state.sort[module] || SCHEMAS[module].defaultSort;
 
+  /* ---------- Produksi 4 Line (produksi.js) ---------- */
+  const prodCtx = () => ({
+    db, search: state.search.trim().toLowerCase(), root: el('#main-content'),
+    esc, uid, saveDB, logActivity, toast, modal, closeModal, confirmModal, downloadBlob
+  });
+
   /* ---------- Render: shell ---------- */
   function updateSidebarCounts() {
     COUNT_ORDER.forEach((m) => {
@@ -1425,12 +1434,13 @@
 
   function render() {
     const s = SCHEMAS[state.module];
-    el('#page-eyebrow').textContent = s ? s.eyebrow : 'RINGKASAN';
-    el('#page-title').textContent = s ? s.title : 'Dashboard';
+    el('#page-eyebrow').textContent = s ? s.eyebrow : state.module === 'produksi' ? 'PRODUKSI' : 'RINGKASAN';
+    el('#page-title').textContent = s ? s.title : state.module === 'produksi' ? 'Produksi 4 Line' : 'Dashboard';
     setActiveNav();
     closeSidebar();
     if (state.module === 'dashboard') renderDashboard();
     else if (state.module === 'backup') renderBackup();
+    else if (state.module === 'produksi') window.Produksi.render(prodCtx());
     else if (state.module === 'komposisi') renderKomposisi();
     else renderModule(state.module);
   }
@@ -1461,10 +1471,10 @@
         <div class="kpi-foot">${foot}</div>
       </div>`;
 
-    const statusRows = ['Ready', 'Standby', 'Perawatan', 'Rusak'].map((st) => {
+    const statusRows = ['Ready', 'Produksi', 'Standby', 'Perawatan', 'Rusak'].map((st) => {
       const n = db.machines.filter((m) => m.status === st).length;
       const pct = totalMesin ? Math.round((n / totalMesin) * 100) : 0;
-      const color = { Ready: 'var(--green)', Standby: 'var(--blue)', Perawatan: 'var(--amber)', Rusak: 'var(--red)' }[st];
+      const color = { Ready: 'var(--green)', Produksi: 'var(--accent)', Standby: 'var(--blue)', Perawatan: 'var(--amber)', Rusak: 'var(--red)' }[st];
       return `<div class="bar-row"><span class="bar-label">${st}</span><div class="bar-track"><div class="bar-fill" style="width:${pct}%;--bar-color:${color}"></div></div><span class="bar-value">${n}</span></div>`;
     }).join('');
 
@@ -1878,7 +1888,7 @@
 
   /* ---------- Events ---------- */
   function gotoModule(module) {
-    if (module !== 'dashboard' && module !== 'backup' && !SCHEMAS[module]) return;
+    if (module !== 'dashboard' && module !== 'backup' && module !== 'produksi' && !SCHEMAS[module]) return;
     state.module = module; state.page = 1;
     state.filters[module] = {};
     state.search = '';
@@ -1934,7 +1944,9 @@
             state.sort[module] = { key, dir: cur.key === key && cur.dir === 'asc' ? 'desc' : 'asc' };
             state.page = 1; renderTableArea(); return;
           }
-          default: return;
+          default:
+            if (action.startsWith('prod-')) window.Produksi.action(prodCtx(), action, id);
+            return;
         }
       }
 
@@ -1943,6 +1955,7 @@
     });
 
     document.addEventListener('change', (e) => {
+      if (e.target.matches('[data-prod]')) window.Produksi.change(prodCtx(), e.target);
       if (e.target.matches('[data-filter]')) {
         state.filters[state.module] = state.filters[state.module] || {};
         state.filters[state.module][e.target.dataset.filter] = e.target.value;
@@ -1962,7 +1975,7 @@
     el('#global-search').addEventListener('input', (e) => {
       state.search = e.target.value;
       state.page = 1;
-      if (state.module === 'dashboard' || state.module === 'backup') render();
+      if (state.module === 'dashboard' || state.module === 'backup' || state.module === 'produksi') render();
       else if (state.module === 'komposisi') renderKomposisiArea();
       else renderTableArea();
     });
@@ -1979,7 +1992,8 @@
 
     el('#quick-add').addEventListener('click', () => {
       const module = state.module;
-      if (module === 'komposisi') openKomposisiForm(null);
+      if (module === 'produksi') window.Produksi.action(prodCtx(), 'prod-add-log');
+      else if (module === 'komposisi') openKomposisiForm(null);
       else if (SCHEMAS[module] && !SCHEMAS[module].custom) openForm(module, null);
       else openForm('mesin', null);
     });
