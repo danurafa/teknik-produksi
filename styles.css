@@ -488,6 +488,8 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; mi
   border: 1px solid var(--line); border-radius: 6px;
   background: var(--surface); color: var(--text); font-size: 11.5px;
 }
+.comp-table tbody td { text-align: center; }
+.comp-table tbody input { text-align: center; }
 .comp-table input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent-soft); }
 /* Rasio 5 kolom input dinormalisasi dari template Word (kolom Speck ada di field tersendiri) */
 .comp-table .col-material { width: 40.7%; }
@@ -497,6 +499,19 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; mi
 .spec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; }
 .spec-grid .field label { font-size: 11px; }
 .spec-grid .field input { min-height: 32px; padding: 5px 8px; font-size: 11.5px; }
+.comp-approval { padding: 4px 0 10px; }
+.comp-anticipation { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 12px; margin-bottom: 12px; }
+.comp-anticipation label { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.comp-anticipation input { width: 100%; min-width: 0; height: 28px; padding: 3px 6px; border: 0; border-bottom: 1px solid var(--line-strong, var(--line)); border-radius: 0; background: transparent; color: var(--text); font: inherit; }
+.comp-approval-bottom { display: flex; justify-content: space-between; align-items: flex-start; min-height: 116px; }
+.comp-efficiency { width: 124px; min-height: 100px; border: 1px solid var(--line); display: flex; flex-direction: column; }
+.comp-efficiency strong, .comp-signature strong { display: flex; justify-content: center; align-items: center; min-height: 20px; padding: 2px 5px; border-bottom: 1px solid var(--line); font-size: 11px; text-align: center; }
+.comp-efficiency input { flex: 1; width: 100%; min-height: 76px; border: 0; border-radius: 0; background: transparent; color: var(--text); text-align: center; font: inherit; }
+.comp-signatures { width: min(270px, 48%); display: grid; grid-template-columns: 1fr 1fr; }
+.comp-signature { min-height: 104px; border: 1px solid var(--line); display: flex; flex-direction: column; }
+.comp-signature + .comp-signature { border-left: 0; }
+.comp-signature input { flex: 1; width: 100%; min-height: 78px; border: 0; border-radius: 0; background: transparent; color: var(--text); text-align: center; font: inherit; }
+.comp-anticipation input:focus, .comp-efficiency input:focus, .comp-signature input:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* ---------- Preview Form Komposisi (dirender dari .docx) ---------- */
 .komposisi-doc.word-doc {
@@ -519,7 +534,12 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; mi
   vertical-align: top; white-space: pre-wrap;
 }
 .komposisi-doc .word-tbl.efisiensi td { vertical-align: middle; }
+.komposisi-doc .word-tbl.efisiensi td .word-p + .word-p { margin-top: 4px; }
 .komposisi-doc .word-tbl.sign td { vertical-align: middle; }
+.komposisi-doc .word-tbl.composition .word-speck-cell,
+.komposisi-doc .word-tbl.composition .word-speck-cell .word-p { white-space: nowrap !important; }
+.komposisi-doc .word-tbl.composition tr:not(:first-child) td:not(.word-speck-cell) .word-p { text-align: center !important; }
+.komposisi-doc .word-tbl.composition .word-speck-cell span { font-size: 8.5pt !important; }
 .komposisi-doc .word-tbl.no-right-edge td:last-child { border-right: 0; }
 .komposisi-doc .word-float { margin: 0; }
 /* Anchor untuk tabel mengambang bertipe vertAnchor="text"/"margin":
@@ -594,17 +614,6 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; mi
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
-
-/* ---------- Produksi 4 Line ---------- */
-.line-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
-.line-card { display: flex; flex-direction: column; gap: 10px; padding: 15px; min-width: 0; }
-.line-card h3 { margin: 0; font-size: 16px; }
-.line-card .field select { padding: 0 32px 0 11px; }
-.line-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.line-job { min-height: 44px; font-size: 12.5px; }
-.prod-block { margin-bottom: 16px; overflow: hidden; }
-@media (max-width: 1280px) { .line-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 720px) { .line-grid { grid-template-columns: 1fr; } }
 
 /* Tombol tutup sidebar hanya untuk layar sempit */
 @media (min-width: 981px) { .sidebar .sidebar-close { display: none; } }

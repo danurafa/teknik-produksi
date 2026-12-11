@@ -439,6 +439,19 @@
   ];
 
   const speckField = (key) => SPECK_FIELDS.find((f) => f.key === key);
+  const speckFieldFromText = (text) => {
+    const normalize = (value) => String(value ?? '').toLowerCase()
+      .replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').replace(/\s*([/:])\s*/g, '$1').trim();
+    const content = normalize(text);
+    const matches = SPECK_FIELDS.filter((f) => {
+      const before = f.pattern.split('%v%')[0].trim();
+      const label = f.label.replace(/\s*\([^)]*\)\s*$/, '');
+      return content.includes(normalize(before)) || content.includes(normalize(label));
+    });
+    if (matches.length < 2) return matches[0] || null;
+    const rpm = content.match(/\b(700|900)\s*rpm\b/);
+    return rpm ? matches.find((f) => f.key.endsWith(rpm[1])) || matches[0] : matches[0];
+  };
   const speckDisplay = (key, value) => {
     const f = speckField(key);
     if (!f) return String(value ?? '');
@@ -451,8 +464,21 @@
     const [before, after] = f.pattern.split('%v%');
     const head = before.trim();
     const tail = after.trim();
-    if (head && s.startsWith(head)) s = s.slice(head.length);
-    if (tail && s.endsWith(tail)) s = s.slice(0, -tail.length);
+    const flexible = (value) => value.trim().split(/\s+/)
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*');
+    if (head) {
+      const prefix = new RegExp(`^${flexible(head)}\\s*`, 'i');
+      while (prefix.test(s)) s = s.replace(prefix, '');
+    }
+    if (tail) {
+      const suffix = new RegExp(`\\s*${flexible(tail)}$`, 'i');
+      while (suffix.test(s)) s = s.replace(suffix, '');
+    }
+    const numericFields = ['elongation', 'tension', 'jumlahJq', 'jumlahTangkai', 'noSisir', 'kecepatan700', 'kecepatan900', 'kepadatan', 'ketebalan'];
+    if (numericFields.includes(key)) {
+      const number = s.match(/[-+]?\d+(?:[.,]\d+)?/);
+      if (number) return number[0];
+    }
     return s.trim();
   };
   const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -497,7 +523,9 @@
     if (!r || typeof r !== 'object') return base;
     const out = { ...base, ...r, id: r.id || uid() };
     out.rows = GOLONGAN.map((g, i) => ({ ...base.rows[i], ...((r.rows || [])[i] || {}) }));
-    out.speck = SPECK_FIELDS.reduce((o, f) => ({ ...o, [f.key]: (r.speck || {})[f.key] || '' }), {});
+    out.speck = SPECK_FIELDS.reduce((o, f) => ({
+      ...o, [f.key]: speckParse(f.key, (r.speck || {})[f.key] || '')
+    }), {});
     return out;
   }
 
@@ -664,12 +692,27 @@
       </div>`;
     const lain = `
       <div class="comp-section">
-        <h4>Efisiensi &amp; Persetujuan</h4>
-        <div class="form-grid">
-          <div class="field span-2"><label>Antisipasi Produksi</label>${input('antisipasiProduksi', r.antisipasiProduksi, 'Catatan antisipasi')}</div>
-          <div class="field"><label>Efisiensi</label>${input('efisiensi', r.efisiensi, 'Nilai efisiensi')}</div>
-          <div class="field"><label>Dibuat</label>${input('dibuat', r.dibuat, 'Nama pembuat')}</div>
-          <div class="field"><label>Disetujui</label>${input('disetujui', r.disetujui, 'Nama penyetuju')}</div>
+        <div class="comp-approval">
+          <div class="comp-anticipation">
+            <label>Antisipasi Produksi:</label>
+            <input name="antisipasiProduksi" value="${esc(r.antisipasiProduksi)}" aria-label="Antisipasi Produksi">
+          </div>
+          <div class="comp-approval-bottom">
+            <div class="comp-efficiency">
+              <strong>EFISIENSI</strong>
+              <input name="efisiensi" value="${esc(r.efisiensi)}" aria-label="Efisiensi">
+            </div>
+            <div class="comp-signatures">
+              <div class="comp-signature">
+                <strong>DIBUAT</strong>
+                <input name="dibuat" value="${esc(r.dibuat)}" aria-label="Dibuat">
+              </div>
+              <div class="comp-signature">
+                <strong>DISETUJUI</strong>
+                <input name="disetujui" value="${esc(r.disetujui)}" aria-label="Disetujui">
+              </div>
+            </div>
+          </div>
         </div>
       </div>`;
 
@@ -1051,6 +1094,7 @@
   function wordTableHtml(tbl, ctx) {
     const tblPr = nsKids(tbl, 'tblPr')[0];
     const tableStyleId = tblPr ? nsAttr(nsKids(tblPr, 'tblStyle')[0], 'val') : '';
+    const isCompositionTable = wordText(tbl).includes('Golongan') && wordText(tbl).includes('Speck Produk');
     const gridNode = nsKids(tbl, 'tblGrid')[0];
     const widths = nsKids(gridNode, 'gridCol').map((c) => twipsToPx(nsAttr(c, 'w')));
     const total = widths.reduce((a, b) => a + b, 0);
@@ -1062,7 +1106,22 @@
       const trPr = nsKids(tr, 'trPr')[0];
       const trHeight = trPr ? nsKids(trPr, 'trHeight')[0] : null;
       const h = trHeight ? twipsToPx(nsAttr(trHeight, 'val')) : 0;
-      const cells = nsKids(tr, 'tc').map((tc) => {
+      const cells = nsKids(tr, 'tc').map((tc, cellIndex) => {
+        const compactSpeck = isCompositionTable && cellIndex === 5;
+        if (compactSpeck) {
+          const tcPr = nsKids(tc, 'tcPr')[0];
+          if (tcPr && !nsKids(tcPr, 'noWrap').length) {
+            tcPr.appendChild(tc.ownerDocument.createElementNS(WORD_NS, 'w:noWrap'));
+          }
+          Array.from(tc.getElementsByTagNameNS(WORD_NS, 'rPr')).forEach((rPr) => {
+            let size = nsKids(rPr, 'sz')[0];
+            if (!size) {
+              size = tc.ownerDocument.createElementNS(WORD_NS, 'w:sz');
+              rPr.appendChild(size);
+            }
+            size.setAttributeNS(WORD_NS, 'w:val', '17');
+          });
+        }
         const tcPr = nsKids(tc, 'tcPr')[0];
         const spanNode = tcPr ? nsKids(tcPr, 'gridSpan')[0] : null;
         const span = spanNode ? Number(nsAttr(spanNode, 'val')) || 1 : 1;
@@ -1070,7 +1129,8 @@
           .map((p) => wordParaHtml(p, { ...ctx, inTable: true, tableStyleId }))
           .join('') || '&nbsp;';
         const border = cellBorderStyle(tcPr);
-        return `<td${span > 1 ? ` colspan="${span}"` : ''}${border ? ` style="${border}"` : ''}>${inner}</td>`;
+        const cellClass = compactSpeck ? ' class="word-speck-cell"' : '';
+        return `<td${cellClass}${span > 1 ? ` colspan="${span}"` : ''}${border ? ` style="${border}"` : ''}>${inner}</td>`;
       }).join('');
       return `<tr${h ? ` style="height:${h.toFixed(2)}px"` : ''}>${cells}</tr>`;
     }).join('');
@@ -1107,7 +1167,7 @@
       && ['nil', 'none'].includes(nsAttr(nsKids(nsKids(tblPr, 'tblBorders')[0], 'right')[0], 'val'));
     const isEfisiensi = wordText(tbl).includes('EFISIENSI');
     const isSign = wordText(tbl).includes('DIBUAT');
-    const tableClass = `word-tbl${floatPr ? ' word-float' : ''}${noRight ? ' no-right-edge' : ''}${isEfisiensi ? ' efisiensi' : ''}${isSign ? ' sign' : ''}`;
+    const tableClass = `word-tbl${floatPr ? ' word-float' : ''}${noRight ? ' no-right-edge' : ''}${isEfisiensi ? ' efisiensi' : ''}${isSign ? ' sign' : ''}${isCompositionTable ? ' composition' : ''}`;
     return {
       ...meta,
       markup: `<table class="${tableClass}"${style ? ` style="${style}"` : ''}>${colgroup}<tbody>${rows}</tbody></table>`
@@ -1179,6 +1239,37 @@
       tableRows(comp).slice(1).forEach((tr, i) => {
         const cells = rowCells(tr);
         if (cells.length < 6) return;
+        cells.slice(0, 5).forEach((cell) => {
+          Array.from(cell.getElementsByTagNameNS(WORD_NS, 'p')).forEach((paragraph) => {
+            let pPr = nsKids(paragraph, 'pPr')[0];
+            if (!pPr) {
+              pPr = doc.createElementNS(WORD_NS, 'w:pPr');
+              paragraph.insertBefore(pPr, paragraph.firstChild);
+            }
+            let alignment = nsKids(pPr, 'jc')[0];
+            if (!alignment) {
+              alignment = doc.createElementNS(WORD_NS, 'w:jc');
+              const afterAlignment = Array.from(pPr.children).find((child) =>
+                ['textDirection', 'textAlignment', 'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr', 'pPrChange'].includes(child.localName)
+              );
+              pPr.insertBefore(alignment, afterAlignment || null);
+            }
+            alignment.setAttributeNS(WORD_NS, 'w:val', 'center');
+          });
+        });
+        const speckCell = cells[5];
+        const speckPr = nsKids(speckCell, 'tcPr')[0];
+        if (speckPr && !nsKids(speckPr, 'noWrap').length) {
+          speckPr.appendChild(doc.createElementNS(WORD_NS, 'w:noWrap'));
+        }
+        Array.from(speckCell.getElementsByTagNameNS(WORD_NS, 'rPr')).forEach((rPr) => {
+          let size = nsKids(rPr, 'sz')[0];
+          if (!size) {
+            size = doc.createElementNS(WORD_NS, 'w:sz');
+            rPr.appendChild(size);
+          }
+          size.setAttributeNS(WORD_NS, 'w:val', '17');
+        });
         const row = r.rows[i];
         if (row) {
           setWordText(cells[1], row.material || '');
@@ -1195,14 +1286,25 @@
     if (eff) {
       const cell = rowCells(tableRows(eff)[0])[0];
       if (cell) {
-        setWordText(cell, 'EFISIENSI');
         const efPara = wordParagraphOf(cell);
-        if (r.efisiensi) appendWordRunStyled(efPara, ` ${r.efisiensi}`, wordFirstRunRPr(efPara));
+        setWordText(efPara, 'EFISIENSI');
+        if (r.efisiensi) {
+          const valuePara = doc.createElementNS(WORD_NS, 'p');
+          const pPr = nsKids(efPara, 'pPr')[0];
+          if (pPr) valuePara.appendChild(pPr.cloneNode(true));
+          appendWordRunStyled(valuePara, r.efisiensi, wordFirstRunRPr(efPara));
+          cell.appendChild(valuePara);
+        }
       }
     }
 
     const sign = tables.find((t) => wordText(t).includes('DIBUAT'));
     if (sign && tableRows(sign).length > 1) {
+      const signPr = nsKids(nsKids(sign, 'tblPr')[0], 'tblpPr')[0];
+      if (signPr && nsAttr(signPr, 'tblpY') !== '') {
+        const y = Number(nsAttr(signPr, 'tblpY')) || 0;
+        signPr.setAttributeNS(WORD_NS, 'w:tblpY', String(y + 400));
+      }
       const cells = rowCells(tableRows(sign)[1]);
       if (cells[0] && r.dibuat) setWordText(cells[0], r.dibuat);
       if (cells[1] && r.disetujui) setWordText(cells[1], r.disetujui);
@@ -1283,7 +1385,7 @@
             target.jumlahBenang = wordText(cells[3]).trim();
             target.persen = wordText(cells[4]).trim();
           }
-          const sf = SPECK_FIELDS[i];
+          const sf = speckFieldFromText(wordText(cells[5]));
           if (sf) r.speck[sf.key] = speckParse(sf.key, wordText(cells[5]));
         });
       }
@@ -1336,7 +1438,7 @@
   function modal({ title, sub = '', body, footer, small = false, wide = false }) {
     const root = el('#modal-root');
     root.innerHTML = `
-      <div class="modal-overlay" data-action="overlay">
+      <div class="modal-overlay">
         <div class="modal ${small ? 'small' : ''} ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
           <div class="modal-head">
             <div><h3>${esc(title)}</h3>${sub ? `<div class="modal-sub">${esc(sub)}</div>` : ''}</div>
@@ -1346,6 +1448,10 @@
           ${footer ? `<div class="modal-foot">${footer}</div>` : ''}
         </div>
       </div>`;
+    const overlay = root.querySelector('.modal-overlay');
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay) event.stopPropagation();
+    });
     const firstField = root.querySelector('input, select, textarea');
     if (firstField) setTimeout(() => firstField.focus(), 30);
   }
@@ -1411,12 +1517,6 @@
 
   const sortOf = (module) => state.sort[module] || SCHEMAS[module].defaultSort;
 
-  /* ---------- Produksi 4 Line (produksi.js) ---------- */
-  const prodCtx = () => ({
-    db, search: state.search.trim().toLowerCase(), root: el('#main-content'),
-    esc, uid, saveDB, logActivity, toast, modal, closeModal, confirmModal, downloadBlob
-  });
-
   /* ---------- Render: shell ---------- */
   function updateSidebarCounts() {
     COUNT_ORDER.forEach((m) => {
@@ -1434,13 +1534,12 @@
 
   function render() {
     const s = SCHEMAS[state.module];
-    el('#page-eyebrow').textContent = s ? s.eyebrow : state.module === 'produksi' ? 'PRODUKSI' : 'RINGKASAN';
-    el('#page-title').textContent = s ? s.title : state.module === 'produksi' ? 'Produksi 4 Line' : 'Dashboard';
+    el('#page-eyebrow').textContent = s ? s.eyebrow : 'RINGKASAN';
+    el('#page-title').textContent = s ? s.title : 'Dashboard';
     setActiveNav();
     closeSidebar();
     if (state.module === 'dashboard') renderDashboard();
     else if (state.module === 'backup') renderBackup();
-    else if (state.module === 'produksi') window.Produksi.render(prodCtx());
     else if (state.module === 'komposisi') renderKomposisi();
     else renderModule(state.module);
   }
@@ -1888,7 +1987,7 @@
 
   /* ---------- Events ---------- */
   function gotoModule(module) {
-    if (module !== 'dashboard' && module !== 'backup' && module !== 'produksi' && !SCHEMAS[module]) return;
+    if (module !== 'dashboard' && module !== 'backup' && !SCHEMAS[module]) return;
     state.module = module; state.page = 1;
     state.filters[module] = {};
     state.search = '';
@@ -1901,10 +2000,6 @@
       const actionEl = e.target.closest('[data-action]');
       if (actionEl) {
         const { action, module, id, key, page } = actionEl.dataset;
-        if (action === 'overlay') {
-          if (e.target === actionEl) closeModal();
-          return;
-        }
         switch (action) {
           case 'close-modal': closeModal(); return;
           case 'goto': gotoModule(module); return;
@@ -1945,7 +2040,6 @@
             state.page = 1; renderTableArea(); return;
           }
           default:
-            if (action.startsWith('prod-')) window.Produksi.action(prodCtx(), action, id);
             return;
         }
       }
@@ -1955,7 +2049,6 @@
     });
 
     document.addEventListener('change', (e) => {
-      if (e.target.matches('[data-prod]')) window.Produksi.change(prodCtx(), e.target);
       if (e.target.matches('[data-filter]')) {
         state.filters[state.module] = state.filters[state.module] || {};
         state.filters[state.module][e.target.dataset.filter] = e.target.value;
@@ -1975,7 +2068,7 @@
     el('#global-search').addEventListener('input', (e) => {
       state.search = e.target.value;
       state.page = 1;
-      if (state.module === 'dashboard' || state.module === 'backup' || state.module === 'produksi') render();
+      if (state.module === 'dashboard' || state.module === 'backup') render();
       else if (state.module === 'komposisi') renderKomposisiArea();
       else renderTableArea();
     });
@@ -1989,14 +2082,6 @@
     el('#menu-btn').addEventListener('click', openSidebar);
     el('#sidebar-close').addEventListener('click', closeSidebar);
     el('#sidebar-backdrop').addEventListener('click', closeSidebar);
-
-    el('#quick-add').addEventListener('click', () => {
-      const module = state.module;
-      if (module === 'produksi') window.Produksi.action(prodCtx(), 'prod-add-log');
-      else if (module === 'komposisi') openKomposisiForm(null);
-      else if (SCHEMAS[module] && !SCHEMAS[module].custom) openForm(module, null);
-      else openForm('mesin', null);
-    });
 
     document.addEventListener('keydown', (e) => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
